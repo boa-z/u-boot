@@ -336,7 +336,7 @@ config ENV_IS_IN_SCSI
 
 config ENV_RANGE
 	hex "Length of the region in which the environment can be written"
-	depends on ENV_IS_IN_NAND
+	depends on ENV_IS_IN_NAND || (ENV_IS_IN_MTD && ENV_REDUNDANT)
 	range ENV_SIZE 0x7fffffff
 	default ENV_SIZE
 	help
@@ -442,6 +442,12 @@ config ENV_IS_IN_MTD
 	  These two #defines specify the offset and size of the
 	  environment area within the MTD Flash.
 	  CONFIG_ENV_OFFSET must be aligned to an erase sector boundary.
+
+	  For redundant NAND environments, reserve two non-overlapping,
+	  erase-aligned regions of CONFIG_ENV_RANGE bytes at CONFIG_ENV_OFFSET
+	  and CONFIG_ENV_OFFSET_REDUND. The first good block in each region
+	  holds one CONFIG_ENV_SIZE image. Set this size to the erase size.
+	  The environment is loaded after relocation, without a mapped copy.
 
 config ENV_SECT_SIZE_AUTO
 	bool "Use automatically detected sector size"
@@ -675,7 +681,7 @@ config ENV_OFFSET_RELATIVE_END
 config ENV_OFFSET_REDUND
 	hex "Redundant environment offset"
 	depends on (ENV_IS_IN_EEPROM || ENV_IS_IN_MMC || ENV_IS_IN_NAND || \
-		    ENV_IS_IN_SPI_FLASH) && ENV_REDUNDANT
+		    ENV_IS_IN_SPI_FLASH || ENV_IS_IN_MTD) && ENV_REDUNDANT
 	default 0x10C0000 if MICROBLAZE
 	default 0x0
 	help
