@@ -22,6 +22,8 @@
 #include <linux/spi/spi-mem.h>
 #else
 #include <errno.h>
+#include <malloc.h>
+#include <asm/cache.h>
 #include <watchdog.h>
 #include <spi.h>
 #include <spi-mem.h>
@@ -1224,6 +1226,7 @@ static const struct nand_ops spinand_ops = {
 };
 
 static const struct spinand_manufacturer *spinand_manufacturers[] = {
+#if !CONFIG_IS_ENABLED(MTD_SPI_NAND_WINBOND_ONLY)
 	&alliancememory_spinand_manufacturer,
 	&ato_spinand_manufacturer,
 	&esmt_c8_spinand_manufacturer,
@@ -1235,8 +1238,9 @@ static const struct spinand_manufacturer *spinand_manufacturers[] = {
 	&paragon_spinand_manufacturer,
 	&skyhigh_spinand_manufacturer,
 	&toshiba_spinand_manufacturer,
-	&winbond_spinand_manufacturer,
 	&xtx_spinand_manufacturer,
+#endif
+	&winbond_spinand_manufacturer,
 };
 
 static int spinand_manufacturer_match(struct spinand_device *spinand,
@@ -1546,18 +1550,14 @@ static int spinand_init(struct spinand_device *spinand)
 	if (ret)
 		goto err_free_bufs;
 
-	/*
-	 * Use kzalloc() instead of devm_kzalloc() here, because some drivers
-	 * may use this buffer for DMA access.
-	 * Memory allocated by devm_ does not guarantee DMA-safe alignment.
-	 */
-	spinand->databuf = kzalloc(nanddev_eraseblock_size(nand),
-				   GFP_KERNEL);
+	/* The SPI controller may DMA directly into the cache read buffer. */
+	spinand->databuf = memalign(ARCH_DMA_MINALIGN, nanddev_eraseblock_size(nand));
 	if (!spinand->databuf) {
 		ret = -ENOMEM;
 		goto err_free_bufs;
 	}
 
+	memset(spinand->databuf, 0, nanddev_eraseblock_size(nand));
 	spinand->oobbuf = spinand->databuf + nanddev_page_size(nand);
 
 	ret = spinand_init_cfg_cache(spinand);
