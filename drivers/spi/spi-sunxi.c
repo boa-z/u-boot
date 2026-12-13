@@ -20,8 +20,10 @@
 
 #include <clk.h>
 #include <dm.h>
+#include <dma.h>
 #include <log.h>
 #include <spi.h>
+#include <spi-mem.h>
 #include <errno.h>
 #include <fdt_support.h>
 #include <reset.h>
@@ -46,6 +48,8 @@
 /* sun6i spi registers */
 #define SUN6I_GBL_CTL_REG		0x04
 #define SUN6I_TFR_CTL_REG		0x08
+#define SUN6I_INT_CTL_REG		0x10
+#define SUN6I_INT_STA_REG		0x14
 #define SUN6I_FIFO_CTL_REG		0x18
 #define SUN6I_FIFO_STA_REG		0x1c
 #define SUN6I_CLK_CTL_REG		0x24
@@ -54,6 +58,12 @@
 #define SUN6I_BURST_CTL_REG		0x38
 #define SUN6I_TXDATA_REG		0x200
 #define SUN6I_RXDATA_REG		0x300
+
+#define D21X_SPI_FIFO_ERRORS		GENMASK(10, 8)
+#define D21X_SPI_RX_DRQ		BIT(8)
+#define D21X_SPI_QUAD			BIT(29)
+#define D21X_SPI_DMA			(IS_ENABLED(CONFIG_SPL_BUILD) && \
+					 IS_ENABLED(CONFIG_D21X_DMA))
 
 /* sun spi bits */
 #define SUN4I_CTL_ENABLE		BIT(0)
@@ -127,18 +137,25 @@ struct sun4i_spi_variant {
 	bool has_soft_reset;
 	bool has_burst_ctl;
 	bool has_clk_ctl;
+	bool combined_clock;
 };
 
 struct sun4i_spi_plat {
 	struct sun4i_spi_variant *variant;
-	u32 base;
+	void __iomem *base;
 };
 
 struct sun4i_spi_priv {
 	struct sun4i_spi_variant *variant;
 	struct clk clk_ahb, clk_mod;
 	struct reset_ctl reset;
-	u32 base;
+#if D21X_SPI_DMA
+	struct dma rx_dma;
+#endif
+	bool dma_ready;
+	bool reported;
+	void __iomem *base;
+	ulong input_clock;
 	u32 freq;
 	u32 mode;
 
@@ -189,6 +206,27 @@ static inline int sun4i_spi_set_clock(struct udevice *dev, bool enable)
 {
 	struct sun4i_spi_priv *priv = dev_get_priv(dev);
 	int ret;
+
+	if (priv->variant->combined_clock) {
+		if (enable) {
+			ret = clk_enable(&priv->clk_mod);
+			if (ret)
+				return ret;
+			ret = reset_deassert(&priv->reset);
+			if (ret) {
+				clk_disable(&priv->clk_mod);
+				return ret;
+			}
+		}
+		/* Polling transfers must not leave a completion for the next OS. */
+		writel(0, priv->base + SUN6I_INT_CTL_REG);
+		writel(~0U, priv->base + SUN6I_INT_STA_REG);
+		if (!enable) {
+			reset_assert(&priv->reset);
+			clk_disable(&priv->clk_mod);
+		}
+		return 0;
+	}
 
 	if (!enable) {
 		clk_disable(&priv->clk_ahb);
@@ -260,7 +298,7 @@ static void sun4i_spi_set_speed_mode(struct udevice *dev)
 	 * 1:1 ration for sun6i/sun8i variants.
 	 */
 
-	div = DIV_ROUND_UP(SUNXI_INPUT_CLOCK, priv->freq);
+	div = DIV_ROUND_UP(priv->input_clock, priv->freq);
 	div_cdr2 = DIV_ROUND_UP(div, 2);
 	reg = readl(SPI_REG(priv, SPI_CCR));
 
@@ -295,9 +333,17 @@ static int sun4i_spi_claim_bus(struct udevice *dev)
 	struct sun4i_spi_priv *priv = dev_get_priv(dev->parent);
 	int ret;
 
-	ret = sun4i_spi_set_clock(dev->parent, true);
-	if (ret)
-		return ret;
+	if (!priv->variant->combined_clock) {
+		ret = sun4i_spi_set_clock(dev->parent, true);
+		if (ret)
+			return ret;
+	} else {
+		/* Full-duplex FIFO polling needs RX enabled even for dummy TX. */
+		writel(SPI_BIT(priv, SPI_TCR_CS_MANUAL) |
+		       SPI_BIT(priv, SPI_TCR_CS_LEVEL) |
+		       SPI_BIT(priv, SPI_TCR_CS_ACTIVE_LOW), SPI_REG(priv, SPI_TCR));
+		writel(0, SPI_REG(priv, SPI_FCR));
+	}
 
 	setbits_le32(SPI_REG(priv, SPI_GCR), SUN4I_CTL_ENABLE |
 		     SUN4I_CTL_MASTER | SPI_BIT(priv, SPI_GCR_TP));
@@ -332,7 +378,10 @@ static int sun4i_spi_release_bus(struct udevice *dev)
 
 	clrbits_le32(SPI_REG(priv, SPI_GCR), SUN4I_CTL_ENABLE);
 
-	sun4i_spi_set_clock(dev->parent, false);
+	if (priv->variant->combined_clock)
+		writel(~0U, priv->base + SUN6I_INT_STA_REG);
+	else
+		sun4i_spi_set_clock(dev->parent, false);
 
 	return 0;
 }
@@ -363,8 +412,10 @@ static int sun4i_spi_xfer(struct udevice *dev, unsigned int bitlen,
 	rst = SPI_BIT(priv, SPI_FCR_RF_RST) | SPI_BIT(priv, SPI_FCR_TF_RST);
 	setbits_le32(SPI_REG(priv, SPI_FCR), rst);
 	ret = readl_poll_timeout(SPI_REG(priv, SPI_FCR), val, !(rst & val), 20);
-	if (ret)
+	if (ret) {
+		sun4i_spi_set_cs(bus, slave_plat->cs[0], false);
 		return -EBUSY;
+	}
 
 	while (len) {
 		/* Setup the transfer now... */
@@ -411,7 +462,9 @@ static int sun4i_spi_set_speed(struct udevice *dev, uint speed)
 {
 	struct sun4i_spi_priv *priv = dev_get_priv(dev);
 
-	if (speed > SUN4I_SPI_MAX_RATE)
+	if (priv->variant->combined_clock)
+		speed = min_t(ulong, speed, priv->input_clock);
+	else if (speed > SUN4I_SPI_MAX_RATE)
 		speed = SUN4I_SPI_MAX_RATE;
 
 	if (speed < SUN4I_SPI_MIN_RATE)
@@ -439,11 +492,211 @@ static const struct dm_spi_ops sun4i_spi_ops = {
 	.set_mode		= sun4i_spi_set_mode,
 };
 
+static int d21x_spi_remove(struct udevice *bus)
+{
+#if D21X_SPI_DMA
+	struct sun4i_spi_priv *priv = dev_get_priv(bus);
+
+	if (priv->dma_ready)
+		dma_free(&priv->rx_dma);
+#endif
+	return sun4i_spi_set_clock(bus, false);
+}
+
+static bool d21x_spi_supports_op(struct spi_slave *slave,
+				 const struct spi_mem_op *op)
+{
+	/* D21x changes width only after the single-lane header. */
+	if (op->cmd.buswidth != 1 || op->addr.nbytes > sizeof(op->addr.val) ||
+	    (op->addr.nbytes && op->addr.buswidth != 1) ||
+	    (op->dummy.nbytes && op->dummy.buswidth != 1) ||
+	    op->dummy.nbytes > 16)
+		return false;
+	if (op->data.dir != SPI_MEM_NO_DATA && op->data.buswidth != 1 &&
+	    !(op->data.dir == SPI_MEM_DATA_IN && op->data.buswidth == 4))
+		return false;
+
+	return spi_mem_default_supports_op(slave, op);
+}
+
+static int d21x_spi_adjust_op_size(struct spi_slave *slave, struct spi_mem_op *op)
+{
+	op->data.nbytes = min_t(u32, op->data.nbytes, SUN4I_MAX_XFER_SIZE);
+	return 0;
+}
+
+static int d21x_spi_read_fifo(struct sun4i_spi_priv *priv, u8 *buf, u32 len)
+{
+	u32 count;
+	int ret;
+
+	/* GCR.PAUSE stalls SCLK when the RX FIFO is full. */
+	while (len) {
+		ret = readl_poll_timeout(SPI_REG(priv, SPI_FSR), count,
+					 count & SPI_BIT(priv, SPI_FSR_RF_CNT_MASK),
+					 SUN4I_SPI_TIMEOUT_MS * 1000);
+		if (ret)
+			return ret;
+		count &= SPI_BIT(priv, SPI_FSR_RF_CNT_MASK);
+		if (count > len || count > priv->variant->fifo_depth)
+			return -EIO;
+		len -= count;
+		while (count >= 4) {
+			u32 word = readl(SPI_REG(priv, SPI_RXD));
+
+			memcpy(buf, &word, sizeof(word));
+			buf += 4;
+			count -= 4;
+		}
+		while (count--)
+			*buf++ = readb(SPI_REG(priv, SPI_RXD));
+	}
+	return 0;
+}
+
+static int d21x_spi_read(struct sun4i_spi_priv *priv, const struct spi_mem_op *op)
+{
+	void *dst = op->data.buf.in;
+	u32 len = op->data.nbytes;
+	bool dma = false;
+	int ret;
+
+#if D21X_SPI_DMA
+	dma = priv->dma_ready && len > priv->variant->fifo_depth &&
+	      !dma_prepare_rcv_buf(&priv->rx_dma, dst, len);
+	if (dma)
+		writel(D21X_SPI_RX_DRQ | priv->variant->fifo_depth / 2,
+		       SPI_REG(priv, SPI_FCR));
+#endif
+	writel(len, SPI_REG(priv, SPI_BC));
+	writel(0, SPI_REG(priv, SPI_TC));
+	writel(op->data.buswidth == 4 ? D21X_SPI_QUAD : 0, SPI_REG(priv, SPI_BCTL));
+	setbits_le32(SPI_REG(priv, SPI_TCR), SPI_BIT(priv, SPI_TCR_XCH));
+#if D21X_SPI_DMA
+	if (dma) {
+		ret = dma_receive(&priv->rx_dma, &dst, SPI_REG(priv, SPI_RXD));
+		writel(0, SPI_REG(priv, SPI_FCR));
+		if (ret != len) {
+			if (dma_free(&priv->rx_dma))
+				return -EIO;
+			priv->dma_ready = false;
+			return ret < 0 ? ret : -EIO;
+		}
+	}
+#endif
+	if (!dma) {
+		ret = d21x_spi_read_fifo(priv, dst, len);
+		if (ret)
+			return ret;
+	}
+	ret = wait_for_bit_le32(SPI_REG(priv, SPI_TCR), SPI_BIT(priv, SPI_TCR_XCH),
+				false, SUN4I_SPI_TIMEOUT_MS, false);
+	if (ret)
+		return ret;
+	if (readl(priv->base + SUN6I_INT_STA_REG) & D21X_SPI_FIFO_ERRORS)
+		return -EIO;
+	if (IS_ENABLED(CONFIG_SPL_BUILD) && !priv->reported && len > priv->variant->fifo_depth) {
+		printf("SPL: SPI read opcode=%02x width=%u %s bytes=%u\n",
+		       op->cmd.opcode, op->data.buswidth, dma ? "DMA" : "PIO", len);
+		priv->reported = true;
+	}
+	return 0;
+}
+
+static int d21x_spi_exec_op(struct spi_slave *slave, const struct spi_mem_op *op)
+{
+	struct udevice *bus = slave->dev->parent;
+	struct sun4i_spi_priv *priv = dev_get_priv(bus);
+	u8 header[1 + sizeof(op->addr.val) + 16];
+	unsigned int i, pos = 0;
+	bool retry = D21X_SPI_DMA && priv->dma_ready;
+	int ret;
+
+	/* The generic SPI MEM path handles commands and single-lane writes. */
+	if (op->data.dir != SPI_MEM_DATA_IN || !op->data.nbytes)
+		return -EOPNOTSUPP;
+	if (op->data.nbytes > SUN4I_MAX_XFER_SIZE)
+		return -EMSGSIZE;
+
+	header[pos++] = op->cmd.opcode;
+	for (i = op->addr.nbytes; i; i--)
+		header[pos++] = op->addr.val >> (8 * (i - 1));
+	memset(header + pos, 0xff, op->dummy.nbytes);
+	pos += op->dummy.nbytes;
+
+again:
+	ret = sun4i_spi_xfer(slave->dev, pos * 8, header, NULL, SPI_XFER_BEGIN);
+	if (!ret)
+		ret = d21x_spi_read(priv, op);
+	sun4i_spi_set_cs(bus, spi_chip_select(slave->dev), false);
+	if (ret) {
+		/* A stalled XCH must not leak into the next command. */
+		if (reset_assert(&priv->reset) || reset_deassert(&priv->reset))
+			return -EIO;
+		writel(0, priv->base + SUN6I_INT_CTL_REG);
+		if (retry && !priv->dma_ready) {
+			printf("SPL: SPI RX DMA failed (%d), retry with PIO\n", ret);
+			retry = false;
+			priv->reported = false;
+			ret = sun4i_spi_claim_bus(slave->dev);
+			if (!ret)
+				goto again;
+		}
+	}
+	return ret;
+}
+
+static const struct spi_controller_mem_ops d21x_mem_ops = {
+	.supports_op = d21x_spi_supports_op,
+	.adjust_op_size = d21x_spi_adjust_op_size,
+	.exec_op = d21x_spi_exec_op,
+};
+
+static const struct dm_spi_ops d21x_spi_ops = {
+	.claim_bus = sun4i_spi_claim_bus,
+	.release_bus = sun4i_spi_release_bus,
+	.xfer = sun4i_spi_xfer,
+	.set_speed = sun4i_spi_set_speed,
+	.set_mode = sun4i_spi_set_mode,
+	.mem_ops = IS_ENABLED(CONFIG_SPI_MEM) ? &d21x_mem_ops : NULL,
+};
+
 static int sun4i_spi_probe(struct udevice *bus)
 {
 	struct sun4i_spi_plat *plat = dev_get_plat(bus);
 	struct sun4i_spi_priv *priv = dev_get_priv(bus);
 	int ret;
+
+	priv->variant = plat->variant;
+	priv->base = plat->base;
+	priv->input_clock = SUNXI_INPUT_CLOCK;
+	if (priv->variant->combined_clock) {
+		/* The module clock includes the peripheral bus gate. */
+		ret = clk_get_by_name(bus, "mod", &priv->clk_mod);
+		if (ret)
+			return ret;
+		priv->input_clock = clk_get_rate(&priv->clk_mod);
+		if (IS_ERR_VALUE(priv->input_clock))
+			return (long)priv->input_clock;
+		if (!priv->input_clock)
+			return -EINVAL;
+		ret = reset_get_by_index(bus, 0, &priv->reset);
+		if (ret)
+			return ret;
+		/* SPI MEM claims the bus for every NAND status read. */
+		ret = sun4i_spi_set_clock(bus, true);
+		if (ret)
+			return ret;
+#if D21X_SPI_DMA
+		if (!dma_get_by_name(bus, "rx", &priv->rx_dma)) {
+			if (!dma_enable(&priv->rx_dma))
+				priv->dma_ready = true;
+			else
+				dma_free(&priv->rx_dma);
+		}
+#endif
+		return 0;
+	}
 
 	ret = clk_get_by_name(bus, "ahb", &priv->clk_ahb);
 	if (ret) {
@@ -463,9 +716,6 @@ static int sun4i_spi_probe(struct udevice *bus)
 		return ret;
 	}
 
-	priv->variant = plat->variant;
-	priv->base = plat->base;
-
 	return 0;
 }
 
@@ -473,7 +723,9 @@ static int sun4i_spi_of_to_plat(struct udevice *bus)
 {
 	struct sun4i_spi_plat *plat = dev_get_plat(bus);
 
-	plat->base = dev_read_addr(bus);
+	plat->base = dev_read_addr_ptr(bus);
+	if (!plat->base)
+		return -EINVAL;
 	plat->variant = (struct sun4i_spi_variant *)dev_get_driver_data(bus);
 
 	return 0;
@@ -568,6 +820,39 @@ static const struct sun4i_spi_variant sun50i_r329_spi_variant = {
 	.fifo_depth		= 64,
 	.has_soft_reset		= true,
 	.has_burst_ctl		= true,
+};
+
+static const struct sun4i_spi_variant d21x_spi_variant = {
+	.regs			= sun6i_spi_regs,
+	.bits			= sun6i_spi_bits,
+	.fifo_depth		= 64,
+	.has_burst_ctl		= true,
+	.has_clk_ctl		= true,
+	.combined_clock	= true,
+};
+
+static const struct udevice_id d21x_spi_ids[] = {
+	{
+	  .compatible = "artinchip,d213-spi",
+	  .data = (ulong)&d21x_spi_variant,
+	},
+	{
+	  .compatible = "artinchip,d21x-spi",
+	  .data = (ulong)&d21x_spi_variant,
+	},
+	{ /* sentinel */ }
+};
+
+U_BOOT_DRIVER(d21x_spi) = {
+	.name = "d21x_spi",
+	.id = UCLASS_SPI,
+	.of_match = d21x_spi_ids,
+	.ops = &d21x_spi_ops,
+	.of_to_plat = sun4i_spi_of_to_plat,
+	.plat_auto = sizeof(struct sun4i_spi_plat),
+	.priv_auto = sizeof(struct sun4i_spi_priv),
+	.probe = sun4i_spi_probe,
+	.remove = d21x_spi_remove,
 };
 
 static const struct udevice_id sun4i_spi_ids[] = {
