@@ -121,6 +121,28 @@
 			artinchip,syscfg = <&syscfg>;
 			#phy-cells = <0>;
 		};
+		gmac0: ethernet@10280000 {
+			compatible = "artinchip,d213-gmac";
+			reg = <0 0x10280000 0 0x10000>;
+			interrupts-extended = <&plic 39>;
+			clocks = <&cmu D213_GMAC0>;
+			resets = <&cmu D213_GMAC0>;
+			artinchip,syscfg = <&syscfg 0x410>;
+			phy-mode = "rmii";
+			phy-handle = <&phy0>;
+			max-speed = <100>;
+			status = "disabled";
+
+			mdio {
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				phy0: ethernet-phy@1 {
+					reg = <1>;
+				};
+			};
+		};
+
 		syscfg: syscon@18000000 {
 			compatible = "artinchip,d213-syscfg", "syscon";
 			reg = <0 0x18000000 0 0x1000>;

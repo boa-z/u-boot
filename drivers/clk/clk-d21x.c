@@ -8,6 +8,7 @@
 #include <asm/io.h>
 #include <linux/bitfield.h>
 
+#define PLL_INT1	0x004
 #define PLL_FRA0	0x020
 #define FRA0_CFG	0x060
 #define RESET_N		BIT(13)
@@ -18,6 +19,7 @@ static const struct d213_gate {
 } gates[] = {
 	[D213_GPIO] = { 0x83c, BIT(12) },
 	[D213_SPI0] = { 0x460, BIT(12) | BIT(8) },
+	[D213_GMAC0] = { 0x440, BIT(12) | BIT(8) },
 	[D213_SDMC1] = { 0x474, BIT(12) | BIT(8) },
 	[D213_DMA] = { 0x410, BIT(12) },
 	[D213_USBH1] = { 0x424, BIT(12) },
@@ -71,6 +73,21 @@ static int d21x_clk_enable(struct clk *clk)
 
 	if (clk->id >= ARRAY_SIZE(gates) || !gates[clk->id].mask)
 		return -EINVAL;
+	if (clk->id == D213_GMAC0) {
+		u32 pll = readl(cmu->base + PLL_INT1);
+		u32 mask = BIT(20) | BIT(18) | BIT(16);
+		ulong rate, div;
+
+		/* Derive 50 MHz without retuning the shared PLL_INT1. */
+		if ((pll & mask) != mask)
+			return -EINVAL;
+		rate = cmu->osc * (FIELD_GET(GENMASK(15, 8), pll) + 1);
+		rate /= (FIELD_GET(GENMASK(5, 4), pll) + 1) * ((pll & 1) + 1);
+		div = rate / 50000000;
+		if (!div || div > 32 || rate % 50000000)
+			return -ERANGE;
+		clrsetbits_le32(cmu->base + gates[clk->id].offset, GENMASK(4, 0), div - 1);
+	}
 	setbits_le32(cmu->base + gates[clk->id].offset, gates[clk->id].mask);
 	return 0;
 }
