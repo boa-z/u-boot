@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0+
-/* Read the Falcon kernel slot without disturbing the SPL preload. */
+/* Read the kernel slot without disturbing the SPL preload. */
 #include "nandfit.h"
 #include <image.h>
 #include <mtd.h>

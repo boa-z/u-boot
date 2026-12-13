@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0+
-/* D213ECV NAND boot after the DDR pre-boot program. */
+/* D213ECV NAND boot after TPL. */
 #include <fdtdec.h>
 #include <spl.h>
 #include <asm/csr.h>
@@ -30,19 +30,6 @@
 
 #define UART_BASE	((void *)0x18710000UL)
 
-static void trace_uart(char c)
-{
-	unsigned int i;
-
-	for (i = 0; i < 100000; i++) {
-		if (readl(UART_BASE + 0x14) & BIT(6)) {
-			if (c)
-				writel(c, UART_BASE);
-			return;
-		}
-	}
-}
-
 static void pll_int1_start(void __iomem *reg)
 {
 	u32 val = PLL_GATE | FIELD_PREP(PLL_ICP, 8) | PLL_SYS_OUT |
@@ -62,8 +49,11 @@ void harts_early_init(void)
 	void __iomem *pb = (void *)(GPIO_BASE + 0x180);
 	unsigned int pin;
 
-	trace_uart('H');
-	trace_uart(0);
+	/* Drain the TPL console before switching the UART parent. */
+	for (unsigned int i = 0; i < 100000; i++) {
+		if (readl(UART_BASE + 0x14) & BIT(6))
+			break;
+	}
 	/* Keep the APB on the oscillator during the 1.2 GHz PLL transition. */
 	clrbits_le32(cmu + APB0, BIT(8));
 	writel(0, cmu + UART0);
@@ -78,27 +68,21 @@ void harts_early_init(void)
 	writel(26, UART_BASE);
 	writel(0, UART_BASE + 4);
 	writel(3, UART_BASE + 0xc);
-	trace_uart('U');
 
 	/*
-	 * PBP already trained DDR on PLL_FRA0. We execute from that DDR,
+	 * TPL already trained DDR on PLL_FRA0. We execute from that DDR,
 	 * so leave the parent and its spread spectrum settings untouched.
 	 */
 	clrsetbits_le32(cmu + SPI0, DIV_MASK, 5);
 	clrsetbits_le32(cmu + SDMC1, DIV_MASK, 11);
-	trace_uart('D');
 	for (pin = 0; pin < 6; pin++)
 		clrsetbits_le32(pb + 4 * pin, PIN_PULL | PIN_DRIVE | PIN_MUX,
 				FIELD_PREP(PIN_DRIVE, 3) | 3);
-	trace_uart('P');
-	trace_uart(0);
 }
 
 int board_fdt_blob_setup(void **fdtp)
 {
-	/* PBP supplies its private data in a1. Use the appended SPL DTB. */
-	trace_uart('F');
-	trace_uart(0);
+	/* Use the appended SPL DTB. */
 	return -EEXIST;
 }
 

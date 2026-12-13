@@ -39,21 +39,6 @@ secondary_harts_relocation_error:
 .section .text
 .globl _start
 _start:
-#if defined(CONFIG_TARGET_D213ECV) && defined(CONFIG_XPL_BUILD)
-	/* Trace PBP handoff before using a stack or CSRs. */
-	fence.i
-	li	t0, 0x18710000
-	li	t2, 100000
-1:	lw	t1, 20(t0)
-	andi	t1, t1, 0x20
-	bnez	t1, 2f
-	addi	t2, t2, -1
-	bnez	t2, 1b
-	j	3f
-2:	li	t1, 'E'
-	sw	t1, 0(t0)
-3:
-#endif
 #if CONFIG_IS_ENABLED(RISCV_MMODE)
 	csrr	a0, CSR_MHARTID
 #endif

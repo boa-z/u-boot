@@ -34,5 +34,5 @@ static int do_nandfit(struct cmd_tbl *cmdtp, int flag, int argc, char *const arg
 	return run_command("bootm 43000000#conf-2", 0) ? CMD_RET_FAILURE : 0;
 }
 
-U_BOOT_CMD(nandfit, 1, 0, do_nandfit, "Read and boot the D213ECV Falcon Linux FIT",
+U_BOOT_CMD(nandfit, 1, 0, do_nandfit, "Read and boot the D213ECV Linux FIT",
 	   "- compare the NAND copy with the SPL preload before booting");
