@@ -113,6 +113,14 @@ config BCM_SR_PCIE_PHY
 	  Enable this to support the Broadcom Stingray PCIe PHY
 	  If unsure, say N.
 
+config PHY_D213_USB
+	bool "ArtInChip D213 USB1 host PHY"
+	depends on PHY && CLK && DM_RESET
+	select SYSCON
+	help
+	  Enable the integrated USB1 host PHY used by the EHCI and OHCI
+	  controllers on ArtInChip D213 systems.
+
 config PHY_DA8XX_USB
 	bool "TI DA8xx USB PHY Driver"
 	depends on PHY && ARCH_DAVINCI
