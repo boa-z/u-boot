@@ -43,6 +43,13 @@ config VPL_MISC
 	  set of generic read, write and ioctl methods may be used to
 	  access the device.
 
+config D213_SID
+	bool "ArtInChip D213 SID calibration data"
+	depends on MISC && CLK && DM_RESET
+	help
+	  Expose read-only calibration and DRAM identification fields from
+	  the D213 SID shadow registers to misc and NVMEM consumers.
+
 config NVMEM
 	bool "NVMEM support"
 	help
