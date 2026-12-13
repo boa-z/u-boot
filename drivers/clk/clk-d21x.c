@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0+
-/* ArtInChip D21x SPI0 and DMA clocks and reset. Shared PLLs stay at the firmware rate. */
+/* ArtInChip D21x peripheral gates and resets. Shared PLLs stay at the firmware rate. */
 #include <clk-uclass.h>
 #include <dm.h>
 #include <dt-bindings/clock/artinchip,d213-cmu.h>
@@ -18,6 +18,7 @@ static const struct d213_gate {
 } gates[] = {
 	[D213_GPIO] = { 0x83c, BIT(12) },
 	[D213_SPI0] = { 0x460, BIT(12) | BIT(8) },
+	[D213_SDMC1] = { 0x474, BIT(12) | BIT(8) },
 	[D213_DMA] = { 0x410, BIT(12) },
 	[D213_USBH1] = { 0x424, BIT(12) },
 	[D213_USBPHY1] = { 0x434, BIT(8) },
@@ -91,7 +92,7 @@ static ulong d21x_clk_rate(struct clk *clk)
 	u32 frac = readl(cmu->base + FRA0_CFG);
 	ulong mult = 1, div = 1;
 
-	if (clk->id != D213_SPI0)
+	if (clk->id != D213_SPI0 && clk->id != D213_SDMC1)
 		return -EINVAL;
 	if (gen & BIT(20)) {
 		mult = FIELD_GET(GENMASK(15, 8), gen) + 1;
@@ -101,7 +102,7 @@ static ulong d21x_clk_rate(struct clk *clk)
 			div *= GENMASK(16, 0);
 		}
 	}
-	div *= (readl(cmu->base + gates[D213_SPI0].offset) & 31) + 1;
+	div *= (readl(cmu->base + gates[clk->id].offset) & 31) + 1;
 	return cmu->osc * mult / div;
 }
 

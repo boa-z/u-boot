@@ -14,3 +14,5 @@ F:	drivers/misc/d213_sid.c
 F:	drivers/watchdog/d21x_wdt.c
 F:	drivers/pinctrl/pinctrl-d21x.c
 F:	include/dt-bindings/clock/artinchip,d213-cmu.h
+F:	drivers/mmc/d21x_sdmc.c
+F:	configs/d213ecv_env.config

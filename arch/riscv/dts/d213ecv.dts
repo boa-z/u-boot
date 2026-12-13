@@ -178,6 +178,21 @@
 			resets = <&cmu D213_SID>;
 		};
 
+		sdmc1: mmc@10450000 {
+			compatible = "artinchip,d213-sdmc";
+			reg = <0 0x10450000 0 0x1000>;
+			interrupts-extended = <&plic 47>;
+			clocks = <&cmu D213_SDMC1>;
+			resets = <&cmu D213_SDMC1>;
+			pinctrl-names = "default";
+			pinctrl-0 = <&sdmc1_pins &sd_bias>;
+			bus-width = <4>;
+			max-frequency = <12500000>;
+			broken-cd;
+			no-mmc;
+			no-sdio;
+		};
+
 		spi@10400000 {
 			pinctrl-names = "default";
 			pinctrl-0 = <&spi0_pins>;
@@ -202,6 +217,16 @@
 };
 
 &pinctrl {
+	sdmc1_pins: sdmc1-pins {
+		function = "sdmc1";
+		groups = "sdmc1";
+	};
+
+	sd_bias: sd-bias-pins {
+		pins = "PC0", "PC1", "PC2", "PC3", "PC4", "PC5", "PC6";
+		bias-pull-up;
+	};
+
 	spi0_pins: spi0-pins {
 		function = "spi0";
 		groups = "spi0";
