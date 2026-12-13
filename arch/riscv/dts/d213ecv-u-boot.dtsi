@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+/ {
+	cpus {
+		bootph-pre-ram;
+		cpu@0 { bootph-pre-ram; };
+	};
+	soc {
+		bootph-pre-ram;
+		clint@24000000 { bootph-pre-ram; };
+		spi@10400000 {
+			bootph-pre-ram;
+			flash@0 { bootph-pre-ram; };
+		};
+	};
+};
+
+&intc { bootph-pre-ram; };
+&uart0 { bootph-pre-ram; };
+&osc { bootph-pre-ram; };
+&cmu { bootph-pre-ram; };
