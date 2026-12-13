@@ -14,4 +14,8 @@ obj-$(CONFIG_TI_EDMA3) += ti-edma3.o
 obj-$(CONFIG_XILINX_DPDMA) += xilinx_dpdma.o
 obj-$(CONFIG_ADI_DMA) += adi_dma.o
 
+ifdef CONFIG_SPL_BUILD
+obj-$(CONFIG_D21X_DMA) += d21x-dma.o
+endif
+
 obj-y += ti/
