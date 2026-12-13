@@ -17,7 +17,8 @@
 
 /* Only read shadow words containing public board calibration data. */
 static const u32 d213_sid_fields[] = {
-	[0x1c / 4] = GENMASK(25, 20), /* CP revision */
+	/* CP version occupies bits 25:20 in the last CHIPID word. */
+	[0x10 / 4 ... 0x1c / 4] = GENMASK(31, 0),
 	[0x24 / 4] = GENMASK(23, 16), /* DDR type and reference temperature */
 	[0x28 / 4] = GENMASK(7, 0),   /* LDO trim */
 	[0x2c / 4] = GENMASK(23, 0),  /* Two ADC codes */
