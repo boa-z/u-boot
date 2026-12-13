@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: GPL-2.0+
+/* Read the Falcon kernel slot without disturbing the SPL preload. */
+#include "nandfit.h"
+#include <image.h>
+#include <mtd.h>
+#include <linux/err.h>
+#include <linux/mtd/mtd.h>
+#include <linux/sizes.h>
+
+#define SLOT_START	SZ_4M
+
+static int read_slot(struct mtd_info *mtd)
+{
+	unsigned int len = 0, total = mtd->writesize;
+	loff_t off = SLOT_START;
+	size_t actual, chunk;
+	int ret;
+
+	if (!mtd_type_is_nand(mtd) || mtd->writesize != SZ_2K ||
+	    mtd->erasesize != SZ_128K || mtd->size != SZ_128M)
+		return -ENODEV;
+
+	if (IS_ENABLED(CONFIG_XPL_BUILD))
+		puts("SPL: NAND ready, reading kernel slot\n");
+	while (len < total) {
+		if (off >= SLOT_START + D213ECV_SLOT_SIZE)
+			return -ENOSPC;
+		if (!(off % mtd->erasesize)) {
+			ret = mtd_block_isbad(mtd, off);
+			if (ret < 0)
+				return ret;
+			if (ret) {
+				off += mtd->erasesize;
+				continue;
+			}
+		}
+		/* Read the header first, then stop at every bad-block boundary. */
+		chunk = min_t(size_t, ALIGN(total, mtd->writesize) - len,
+			      mtd->erasesize - off % mtd->erasesize);
+		ret = mtd_read(mtd, off, chunk, &actual, FIT_BUFFER + len);
+		if (ret && !mtd_is_bitflip(ret))
+			return ret;
+		if (actual != chunk)
+			return -EIO;
+		if (!len) {
+			if (IS_ENABLED(CONFIG_XPL_BUILD))
+				printf("SPL: FIT magic %08x, size %u\n",
+				       fdt_magic(FIT_BUFFER), fdt_totalsize(FIT_BUFFER));
+			if (fdt_check_header(FIT_BUFFER))
+				return -EINVAL;
+			total = fdt_totalsize(FIT_BUFFER);
+			if (total > D213ECV_SLOT_SIZE)
+				return -EFBIG;
+		}
+		len += actual;
+		off += actual;
+	}
+	return fit_check_format(FIT_BUFFER, total);
+}
+
+int d213ecv_load_slot(void)
+{
+	struct mtd_info *mtd;
+	int ret;
+
+	ret = mtd_probe_devices();
+	if (ret)
+		return ret;
+	mtd = get_mtd_device_nm("spi-nand0");
+	if (IS_ERR(mtd))
+		return PTR_ERR(mtd);
+	if (IS_ENABLED(CONFIG_SPL_BUILD))
+		d213_probe_done();
+	ret = read_slot(mtd);
+	put_mtd_device(mtd);
+	return ret;
+}

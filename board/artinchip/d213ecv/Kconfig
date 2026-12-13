@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: GPL-2.0+
+if TARGET_D213ECV
+
+config SYS_BOARD
+	default "d213ecv"
+
+config SYS_VENDOR
+	default "artinchip"
+
+config SYS_CPU
+	default "generic"
+
+config SYS_CONFIG_NAME
+	default "d213ecv"
+
+config TEXT_BASE
+	default 0x40200000
+
+config D213_TPL_TEST_WINDOW_MS
+	int "UART full memory test selection window (ms)"
+	depends on TPL
+	range 0 2000
+	default 100
+	help
+	  Send an uppercase T during power-on to test every DDR word.
+	  Zero checks buffered input once without waiting. The default
+	  memory check always covers both ends of every 4 KiB page.
+
+config BOARD_SPECIFIC_OPTIONS
+	def_bool y
+	select GENERIC_RISCV
+	select SUPPORT_SPL
+	select SUPPORT_TPL
+	imply OF_HAS_PRIOR_STAGE
+	imply SYS_NS16550
+	imply CMD_SBI
+
+endif

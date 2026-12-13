@@ -1,0 +1,16 @@
+ARTINCHIP D213ECV DEMO BOARD
+M:	boa-z <boa-z@outlook.com>
+S:	Maintained
+F:	arch/riscv/dts/d213ecv.dts
+F:	arch/riscv/dts/d213ecv-u-boot.dtsi
+F:	board/artinchip/d213ecv/
+F:	configs/d213ecv_defconfig
+F:	configs/d213ecv_tpl.config
+F:	drivers/clk/clk-d21x.c
+F:	include/configs/d213ecv.h
+F:	drivers/dma/d21x-dma.c
+F:	drivers/phy/phy-d213-usb.c
+F:	drivers/misc/d213_sid.c
+F:	drivers/watchdog/d21x_wdt.c
+F:	drivers/pinctrl/pinctrl-d21x.c
+F:	include/dt-bindings/clock/artinchip,d213-cmu.h

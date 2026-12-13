@@ -4,7 +4,7 @@
 
 config GENERIC_RISCV
 	bool
-	select BINMAN if SPL
+	select BINMAN if SPL && !TARGET_D213ECV
 	select ARCH_EARLY_INIT_R
 	select SYS_CACHE_SHIFT_6
 	imply CPU

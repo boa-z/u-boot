@@ -17,6 +17,12 @@ config TARGET_ANDES_VOYAGER
 config TARGET_BEAGLEBOARD_BEAGLEVFIRE
 	bool "Support BeagleBoard BeagleV-Fire Board (based on Microchip MPFS)"
 
+config TARGET_D213ECV
+	bool "Support ArtInChip D213ECV demo board"
+	help
+	  Boot from SPI NAND with an M-mode SPL, OpenSBI and S-mode U-Boot.
+	  Use the firmware device tree and boot a preloaded Linux FIT.
+
 config TARGET_K230_CANMV
 	bool "Support K230 CanMV Board"
 
@@ -114,6 +120,7 @@ source "board/andestech/voyager/Kconfig"
 source "board/aspeed/ibex_ast2700/Kconfig"
 source "board/beagle/beaglev_fire/Kconfig"
 source "board/canaan/k230_canmv/Kconfig"
+source "board/artinchip/d213ecv/Kconfig"
 source "board/emulation/qemu-riscv/Kconfig"
 source "board/microchip/mpfs_generic/Kconfig"
 source "board/openpiton/riscv64/Kconfig"
