@@ -35,7 +35,9 @@ static int ehci_enable_vbus_supply(struct udevice *dev)
 
 	ret = device_get_supply_regulator(dev, "vbus-supply",
 					  &priv->vbus_supply);
-	if (ret && ret != -ENOENT)
+	if (ret == -ENOENT || ret == -ENOSYS)
+		return 0;
+	if (ret)
 		return ret;
 
 	ret = regulator_set_enable_if_allowed(priv->vbus_supply, true);
@@ -51,6 +53,8 @@ static int ehci_disable_vbus_supply(struct generic_ehci *priv)
 {
 	int ret;
 
+	if (!priv->vbus_supply)
+		return 0;
 	ret = regulator_set_enable_if_allowed(priv->vbus_supply, false);
 	if (ret && ret != -ENOSYS)
 		return ret;
