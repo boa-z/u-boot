@@ -16,3 +16,5 @@ F:	drivers/pinctrl/pinctrl-d21x.c
 F:	include/dt-bindings/clock/artinchip,d213-cmu.h
 F:	drivers/mmc/d21x_sdmc.c
 F:	configs/d213ecv_env.config
+F:	drivers/net/d21x_gmac.c
+F:	configs/d213ecv_net.config

@@ -103,6 +103,18 @@ config NETDEVICES
 
 if NETDEVICES
 
+config D21X_GMAC
+	bool "ArtInChip D21x GMAC"
+	depends on TARGET_D213ECV
+	select CLK
+	select DM_RESET
+	select SYSCON
+	select PHYLIB
+	select DM_MDIO
+	help
+	  Enable polling Ethernet with the D21x integrated DMA and Clause 22
+	  MDIO controller. Only RMII with an external reference is supported.
+
 config PHY_GIGE
 	bool "Enable GbE PHY status parsing and configuration"
 	help
