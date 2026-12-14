@@ -19,3 +19,12 @@ config SPL_MTD_SPI_NAND_WINBOND_ONLY
 	help
 	  Reduce the first-stage image size on boards with a fixed Winbond
 	  device. U-Boot proper retains all manufacturers.
+
+config SPL_MTD_SPI_NAND_DIRECT_READ
+	bool "Read aligned SPI NAND pages directly into SPL buffers"
+	depends on SPL_MTD_SPI_NAND
+	help
+	  Avoid a full page copy on regular, aligned data reads. Enable
+	  only if aligned SPL MTD buffers are accessible to the SPI
+	  controller and its DMA engine. Raw, continuous, partial and
+	  OOB reads still use the internal page buffer.

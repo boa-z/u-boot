@@ -384,11 +384,18 @@ static int spinand_read_from_cache_op(struct spinand_device *spinand,
 	struct spi_mem_dirmap_desc *rdesc;
 	unsigned int nbytes = 0;
 	void *buf = NULL;
+	bool direct;
 	u16 column = 0;
 	ssize_t ret;
 
+	/* On-die ECC uses the saved page status, not the bounce buffer. */
+	direct = CONFIG_IS_ENABLED(MTD_SPI_NAND_DIRECT_READ) &&
+		 !req->continuous && !req->dataoffs && !req->ooblen &&
+		 req->mode != MTD_OPS_RAW && req->datalen == nanddev_page_size(nand) &&
+		 IS_ALIGNED((ulong)req->databuf.in, ARCH_DMA_MINALIGN) &&
+		 IS_ALIGNED(req->datalen, ARCH_DMA_MINALIGN);
 	if (req->datalen) {
-		buf = spinand->databuf;
+		buf = direct ? req->databuf.in : spinand->databuf;
 		if (!req->continuous)
 			nbytes = nanddev_page_size(nand);
 		else
@@ -441,7 +448,7 @@ static int spinand_read_from_cache_op(struct spinand_device *spinand,
 		}
 	}
 
-	if (req->datalen)
+	if (req->datalen && !direct)
 		memcpy(req->databuf.in, spinand->databuf + req->dataoffs,
 		       req->datalen);
 
