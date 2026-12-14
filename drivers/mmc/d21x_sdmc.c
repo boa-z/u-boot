@@ -6,9 +6,11 @@
  */
 #include <clk.h>
 #include <dm.h>
+#include <dm/device_compat.h>
 #include <mmc.h>
 #include <reset.h>
 #include <asm/io.h>
+#include <linux/bitfield.h>
 #include <linux/err.h>
 #include <linux/iopoll.h>
 
@@ -28,10 +30,14 @@
 #define CMD_RESP		BIT(6)
 #define SDMC_RESP		0x010
 #define SDMC_TIMEOUT		0x020
+#define SDMC_CARD_BYTES		0x024
+#define SDMC_HOST_BYTES		0x028
 #define SDMC_STATUS		0x02c
+#define FIFO_COUNT		GENMASK(29, 17)
 #define DATA_BUSY		BIT(9)
 #define FIFO_EMPTY		BIT(2)
 #define SDMC_CTRL		0x030
+#define RESET_FIFO		BIT(1)
 #define RESET_ALL		GENMASK(2, 0)
 #define SDMC_CLOCK		0x034
 #define CLK_ENABLE		BIT(0)
@@ -147,6 +153,7 @@ static int d21x_command(struct d21x_sdmc *sd, struct mmc_cmd *cmd, bool data)
 		return -EILSEQ;
 	if (status & CMD_ERRORS)
 		return -EIO;
+	writel(CMD_DONE, sd->base + SDMC_RAW);
 	if (val & CMD_LONG) {
 		for (int i = 0; i < 4; i++)
 			cmd->response[i] = readl(sd->base + SDMC_RESP + 4 * (3 - i));
@@ -168,8 +175,7 @@ static int d21x_read(struct d21x_sdmc *sd, struct mmc_data *data)
 	/* DATA_DONE may precede the final FIFO read. Bound the whole transfer. */
 	while (timer_get_us() - start < 1000000) {
 		u32 status = readl(sd->base + SDMC_RAW);
-		uint n = min_t(uint, left, sizeof(u32));
-		__le32 word;
+		u32 fifo, words;
 
 		if (status & DATA_TIMEOUT)
 			return -ETIMEDOUT;
@@ -179,12 +185,26 @@ static int d21x_read(struct d21x_sdmc *sd, struct mmc_data *data)
 			return -EILSEQ;
 		if (!left && (status & DATA_DONE))
 			return 0;
-		if (!left || (readl(sd->base + SDMC_STATUS) & FIFO_EMPTY))
+		if (!left)
 			continue;
-		word = cpu_to_le32(readl(sd->base + SDMC_FIFO));
-		memcpy(dest, &word, n);
-		dest += n;
-		left -= n;
+		fifo = readl(sd->base + SDMC_STATUS);
+		if (fifo & FIFO_EMPTY)
+			continue;
+
+		/* Drain this snapshot before polling the timer and IRQs again. */
+		words = FIELD_GET(FIFO_COUNT, fifo);
+		while (words-- && left) {
+			__le32 word = cpu_to_le32(readl(sd->base + SDMC_FIFO));
+
+			if (left < sizeof(word)) {
+				memcpy(dest, &word, left);
+				left = 0;
+				break;
+			}
+			memcpy(dest, &word, sizeof(word));
+			dest += sizeof(word);
+			left -= sizeof(word);
+		}
 	}
 	return -ETIMEDOUT;
 }
@@ -192,6 +212,7 @@ static int d21x_read(struct d21x_sdmc *sd, struct mmc_data *data)
 static int d21x_send_cmd(struct udevice *dev, struct mmc_cmd *cmd, struct mmc_data *data)
 {
 	struct d21x_sdmc *sd = dev_get_priv(dev);
+	bool issued = false;
 	int ret;
 
 	if (sd->ios_error)
@@ -202,30 +223,50 @@ static int d21x_send_cmd(struct udevice *dev, struct mmc_cmd *cmd, struct mmc_da
 	    cmd->cmdidx == MMC_CMD_WRITE_MULTIPLE_BLOCK || (data && data->flags != MMC_DATA_READ))
 		return -EROFS;
 	if (data) {
+		u32 val;
+
 		if (!data->dest || !data->blocks || data->blocks > SDMC_MAX_BLOCKS ||
 		    !data->blocksize || data->blocksize > 512)
 			return -EINVAL;
-		writel(data->blocks, sd->base + SDMC_BLOCKS);
+		ret = readl_poll_timeout(sd->base + SDMC_STATUS, val,
+					 !(val & DATA_BUSY), 500000);
+		if (ret)
+			goto recover;
 		writel(data->blocksize, sd->base + SDMC_BLKSIZE);
+		writel(data->blocks, sd->base + SDMC_BLOCKS);
+		writel(RESET_FIFO, sd->base + SDMC_CTRL);
+		ret = readl_poll_timeout(sd->base + SDMC_CTRL, val,
+					 !(val & RESET_FIFO), 100000);
+		if (ret)
+			goto recover;
 	}
+	issued = true;
 	ret = d21x_command(sd, cmd, data);
-	if (!ret && data) {
+	if (!ret && data)
 		ret = d21x_read(sd, data);
-		/* The core sends CMD12 only after a successful multi-block read. */
-		if (ret && data->blocks > 1) {
-			struct mmc_cmd stop = {
-				.cmdidx = MMC_CMD_STOP_TRANSMISSION,
-				.resp_type = MMC_RSP_R1b,
-			};
+	if (!ret)
+		return 0;
 
-			d21x_command(sd, &stop, false);
-		}
+recover:
+	/* Capture sticky state before CMD12 or reset clears it. */
+	if (data || cmd->cmdidx == MMC_CMD_SET_BLOCKLEN ||
+	    cmd->cmdidx == MMC_CMD_STOP_TRANSMISSION)
+		dev_err(dev, "CMD%u arg=%08x err=%d raw=%08x status=%08x card=%u host=%u\n",
+			cmd->cmdidx, cmd->cmdarg, ret, readl(sd->base + SDMC_RAW),
+			readl(sd->base + SDMC_STATUS), readl(sd->base + SDMC_CARD_BYTES),
+			readl(sd->base + SDMC_HOST_BYTES));
+	/* The core only stops successful multi-block requests. */
+	if (issued && cmd->cmdidx == MMC_CMD_READ_MULTIPLE_BLOCK) {
+		struct mmc_cmd stop = {
+			.cmdidx = MMC_CMD_STOP_TRANSMISSION,
+			.resp_type = MMC_RSP_R1b,
+		};
+
+		d21x_command(sd, &stop, false);
 	}
-	if (ret) {
-		sd->ios_error = d21x_reset(sd);
-		if (!sd->ios_error)
-			d21x_set_ios(dev);
-	}
+	sd->ios_error = d21x_reset(sd);
+	if (!sd->ios_error)
+		d21x_set_ios(dev);
 	return ret;
 }
 
