@@ -2,6 +2,8 @@
 /* D213ECV NAND boot after TPL. */
 #include <fdtdec.h>
 #include <spl.h>
+#include <stdio.h>
+#include <u-boot/sha256.h>
 #include <asm/csr.h>
 #include <asm/io.h>
 #include <linux/bitfield.h>
@@ -97,9 +99,76 @@ static u32 stamp(void)
 	return readl((void *)0x19050008UL);
 }
 
-static u32 start, probed, loaded, verified;
+static u32 start, probed, loaded, verify_start, verified;
 static u32 sha_ticks, sha_bytes, copy_ticks, copy_bytes;
 static bool measuring;
+
+/* C906 M-mode cache controls, as used by Luban arch/riscv/cpu/c906. */
+#define C906_MXSTATUS	0x7c0
+#define C906_ISA_EN	BIT(22)
+#define C906_MHCR	0x7c1
+#define C906_DCACHE	BIT(1)
+#define C906_ALLOCATE	BIT(2)
+#define C906_WRITEBACK	BIT(3)
+#define C906_WBR	BIT(8)
+
+static bool hash_cache;
+static u32 cached_bytes;
+
+/* No device owns these buffers between NAND completion and FIT handoff.
+ * Keep all memory references outside the cache transition instructions.
+ */
+static ulong cached_sha256(const u8 *input, uint len, u8 *out, uint chunk)
+{
+	ulong saved = csr_read(C906_MHCR);
+	ulong active;
+
+	/* th.dcache.iall, th.sync.is: discard stale lines after RX DMA. */
+	asm volatile("fence iorw, iorw\n\t.long 0x0020000b\n\t.long 0x01b0000b"
+		     ::: "memory");
+	csr_set(C906_MHCR, C906_DCACHE | C906_ALLOCATE | C906_WRITEBACK | C906_WBR);
+	asm volatile(".long 0x01b0000b" ::: "memory");
+	active = csr_read(C906_MHCR);
+	__real_sha256_csum_wd(input, len, out, chunk);
+	/* th.dcache.ciall must also commit the stack and digest to DDR. */
+	asm volatile(".long 0x0030000b\n\t.long 0x01b0000b\n\t"
+		     "csrw 0x7c1, %0\n\t.long 0x01b0000b\n\tfence iorw, iorw"
+		     : : "r"(saved) : "memory");
+	if (csr_read(C906_MHCR) != saved)
+		panic("SPL: MHCR restore failed");
+	return active;
+}
+
+static bool check_hash_cache(void)
+{
+	u8 ref[SHA256_SUM_LEN], test[SHA256_SUM_LEN];
+	ulong saved = csr_read(C906_MHCR), active;
+	u32 before, plain, trial;
+
+	if (tstc() && getchar() == 'U') {
+		puts("SPL: SHA256 uncached by request\n");
+		return false;
+	}
+	if (!(csr_read(C906_MXSTATUS) & C906_ISA_EN) || (saved & C906_DCACHE) ||
+	    fdt_totalsize(FIT_BUFFER) < SZ_4K)
+		return false;
+
+	/* Compare identical input across the transition before trusting it. */
+	before = stamp();
+	__real_sha256_csum_wd(FIT_BUFFER, SZ_4K, ref, SZ_4K);
+	plain = stamp() - before;
+	before = stamp();
+	active = cached_sha256(FIT_BUFFER, SZ_4K, test, SZ_4K);
+	trial = stamp() - before;
+	printf("SPL: SHA256 4K plain_us=%u trial_us=%u MHCR=%lx/%lx/%lx\n",
+	       plain / 4, trial / 4, saved, active, csr_read(C906_MHCR));
+	if (memcmp(ref, test, sizeof(ref))) {
+		puts("SPL: SHA256 trial mismatch, using uncached verification\n");
+		return false;
+	}
+	puts("SPL: SHA256 trial match\n");
+	return active & C906_DCACHE;
+}
 
 void d213_probe_done(void)
 {
@@ -110,7 +179,12 @@ void __wrap_sha256_csum_wd(const u8 *input, uint len, u8 *out, uint chunk)
 {
 	u32 before = measuring ? stamp() : 0;
 
-	__real_sha256_csum_wd(input, len, out, chunk);
+	if (measuring && hash_cache && len >= SZ_4K) {
+		cached_sha256(input, len, out, chunk);
+		cached_bytes += len;
+	} else {
+		__real_sha256_csum_wd(input, len, out, chunk);
+	}
 	if (measuring) {
 		sha_ticks += stamp() - before;
 		sha_bytes += len;
@@ -135,12 +209,14 @@ void spl_board_prepare_for_boot(void)
 {
 	u32 end = stamp();
 
+	printf("SPL: SHA256 cached_bytes=%u setup_us=%u\n", cached_bytes,
+	       (verify_start - loaded) / 4);
 	printf("SPL: probe_us=%u read_us=%u fit_bytes=%u\n",
 	       (probed - start) / 4, (loaded - probed) / 4, fdt_totalsize(FIT_BUFFER));
 	printf("SPL: sha_us=%u sha_bytes=%u copy_us=%u copy_bytes=%u\n",
 	       sha_ticks / 4, sha_bytes, copy_ticks / 4, copy_bytes);
 	printf("SPL: fit_us=%u handoff_us=%u total_us=%u\n",
-	       (verified - loaded) / 4, (end - verified) / 4, (end - start) / 4);
+	       (verified - verify_start) / 4, (end - verified) / 4, (end - start) / 4);
 }
 
 /* The slot reader has already staged the entire embedded FIT. */
@@ -166,9 +242,11 @@ static int spl_nandfit(struct spl_image_info *image, struct spl_boot_device *boo
 
 	/* Enable the C906 instruction cache for PIO and software SHA256. */
 	puts("SPL: enabling C906 I-cache\n");
-	csr_set(0x7c1, BIT(0));
+	csr_set(C906_MHCR, BIT(0));
 	asm volatile ("fence.i" ::: "memory");
 	puts("SPL: probing SPI NAND\n");
+	if (IS_ENABLED(CONFIG_D213_SPL_HASH_CACHE))
+		puts("SPL: U during NAND read for uncached SHA256\n");
 	start = stamp();
 	ret = d213ecv_load_slot();
 	loaded = stamp();
@@ -177,8 +255,11 @@ static int spl_nandfit(struct spl_image_info *image, struct spl_boot_device *boo
 		printf("SPL: NAND error %d\n", ret);
 		return ret;
 	}
+	if (IS_ENABLED(CONFIG_D213_SPL_HASH_CACHE))
+		hash_cache = check_hash_cache();
 	puts("SPL: verifying FIT\n");
 	spl_load_init(&load, read_fit, NULL, 1);
+	verify_start = stamp();
 	measuring = true;
 	ret = spl_load_simple_fit(image, &load, 0, FIT_BUFFER);
 	measuring = false;

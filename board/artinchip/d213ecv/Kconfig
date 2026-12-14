@@ -16,6 +16,15 @@ config SYS_CONFIG_NAME
 config TEXT_BASE
 	default 0x40200000
 
+config D213_SPL_HASH_CACHE
+	bool "Use C906 data cache for SPL FIT SHA256"
+	depends on SPL_RISCV_MMODE
+	help
+	  Compare cached and uncached digests after NAND reads, then enable
+	  the cache only inside software SHA256 calls. Press U during NAND
+	  loading to keep the original uncached path for this boot.
+	  Restore the incoming cache state before returning to the loader.
+
 config D213_TPL_TEST_WINDOW_MS
 	int "UART full memory test selection window (ms)"
 	depends on TPL
