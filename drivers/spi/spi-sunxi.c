@@ -153,7 +153,7 @@ struct sun4i_spi_priv {
 	struct dma rx_dma;
 #endif
 	bool dma_ready;
-	bool reported;
+	u32 reported_hz;
 	void __iomem *base;
 	ulong input_clock;
 	u32 freq;
@@ -595,10 +595,20 @@ static int d21x_spi_read(struct sun4i_spi_priv *priv, const struct spi_mem_op *o
 		return ret;
 	if (readl(priv->base + SUN6I_INT_STA_REG) & D21X_SPI_FIFO_ERRORS)
 		return -EIO;
-	if (IS_ENABLED(CONFIG_SPL_BUILD) && !priv->reported && len > priv->variant->fifo_depth) {
+	if (IS_ENABLED(CONFIG_SPL_BUILD) && priv->reported_hz != priv->freq &&
+	    len > priv->variant->fifo_depth) {
+		u32 ccr = readl(SPI_REG(priv, SPI_CCR));
+		u32 div;
+
+		if (ccr & SUN4I_CLK_CTL_DRS)
+			div = 2 * ((ccr & SUN4I_CLK_CTL_CDR2_MASK) + 1);
+		else
+			div = BIT((ccr >> 8) & SUN4I_CLK_CTL_CDR1_MASK);
+		printf("SPL: SPI input=%lu request=%u CCR=%08x calculated_hz=%lu\n",
+		       priv->input_clock, priv->freq, ccr, priv->input_clock / div);
 		printf("SPL: SPI read opcode=%02x width=%u %s bytes=%u\n",
 		       op->cmd.opcode, op->data.buswidth, dma ? "DMA" : "PIO", len);
-		priv->reported = true;
+		priv->reported_hz = priv->freq;
 	}
 	return 0;
 }
@@ -637,7 +647,7 @@ again:
 		if (retry && !priv->dma_ready) {
 			printf("SPL: SPI RX DMA failed (%d), retry with PIO\n", ret);
 			retry = false;
-			priv->reported = false;
+			priv->reported_hz = 0;
 			ret = sun4i_spi_claim_bus(slave->dev);
 			if (!ret)
 				goto again;
