@@ -9,6 +9,7 @@
 #define FIT_BUFFER		((void *)0x42300000UL)
 
 void d213_probe_done(void);
+int d213_trial_read(void *buf, unsigned int size);
 #ifdef CONFIG_SPL_BUILD
 void __real_sha256_csum_wd(const u8 *input, uint len, u8 *out, uint chunk);
 void __wrap_sha256_csum_wd(const u8 *input, uint len, u8 *out, uint chunk);

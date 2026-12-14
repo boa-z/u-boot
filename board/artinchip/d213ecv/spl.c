@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0+
 /* D213ECV NAND boot after TPL. */
 #include <fdtdec.h>
+#include <malloc.h>
 #include <spl.h>
 #include <stdio.h>
 #include <u-boot/sha256.h>
+#include <asm/cache.h>
 #include <asm/csr.h>
 #include <asm/io.h>
 #include <linux/bitfield.h>
@@ -102,6 +104,7 @@ static u32 stamp(void)
 static u32 start, probed, loaded, verify_start, verified;
 static u32 sha_ticks, sha_bytes, copy_ticks, copy_bytes;
 static bool measuring;
+static u32 trial_ticks;
 
 /* C906 M-mode cache controls, as used by Luban arch/riscv/cpu/c906. */
 #define C906_MXSTATUS	0x7c0
@@ -139,13 +142,13 @@ static ulong cached_sha256(const u8 *input, uint len, u8 *out, uint chunk)
 	return active;
 }
 
-static bool check_hash_cache(void)
+static bool check_hash_cache(int key)
 {
 	u8 ref[SHA256_SUM_LEN], test[SHA256_SUM_LEN];
 	ulong saved = csr_read(C906_MHCR), active;
 	u32 before, plain, trial;
 
-	if (tstc() && getchar() == 'U') {
+	if (key == 'U') {
 		puts("SPL: SHA256 uncached by request\n");
 		return false;
 	}
@@ -209,8 +212,11 @@ void spl_board_prepare_for_boot(void)
 {
 	u32 end = stamp();
 
+	if (trial_ticks)
+		printf("SPL: comparison_us=%u included in total\n", trial_ticks / 4);
+
 	printf("SPL: SHA256 cached_bytes=%u setup_us=%u\n", cached_bytes,
-	       (verify_start - loaded) / 4);
+	       (verify_start - loaded - trial_ticks) / 4);
 	printf("SPL: probe_us=%u read_us=%u fit_bytes=%u\n",
 	       (probed - start) / 4, (loaded - probed) / 4, fdt_totalsize(FIT_BUFFER));
 	printf("SPL: sha_us=%u sha_bytes=%u copy_us=%u copy_bytes=%u\n",
@@ -235,9 +241,31 @@ static ulong read_fit(struct spl_load_info *load, ulong offset, ulong size,
 	return size;
 }
 
+static void compare_nand(void)
+{
+	uint size = fdt_totalsize(FIT_BUFFER);
+	void *buf = memalign(ARCH_DMA_MINALIGN, ALIGN(size, SZ_2K));
+	u32 before, elapsed;
+	int ret;
+
+	if (!buf) {
+		puts("SPL: NAND trial skipped, no scratch memory\n");
+		return;
+	}
+	before = stamp();
+	ret = d213_trial_read(buf, size);
+	elapsed = stamp() - before;
+	if (!ret && memcmp(buf, FIT_BUFFER, size))
+		ret = -EBADMSG;
+	printf("SPL: NAND trial %s rc=%d bytes=%u base_us=%u trial_us=%u, using original FIT\n",
+	       ret ? "FAIL" : "MATCH", ret, size, (loaded - probed) / 4, elapsed / 4);
+	free(buf);
+}
+
 static int spl_nandfit(struct spl_image_info *image, struct spl_boot_device *bootdev)
 {
 	struct spl_load_info load;
+	int key = 0;
 	int ret;
 
 	/* Enable the C906 instruction cache for PIO and software SHA256. */
@@ -247,6 +275,8 @@ static int spl_nandfit(struct spl_image_info *image, struct spl_boot_device *boo
 	puts("SPL: probing SPI NAND\n");
 	if (IS_ENABLED(CONFIG_D213_SPL_HASH_CACHE))
 		puts("SPL: U during NAND read for uncached SHA256\n");
+	if (IS_ENABLED(CONFIG_D213_SPL_NAND_TRIAL))
+		puts("SPL: F during NAND read for 50 MHz comparison\n");
 	start = stamp();
 	ret = d213ecv_load_slot();
 	loaded = stamp();
@@ -255,8 +285,15 @@ static int spl_nandfit(struct spl_image_info *image, struct spl_boot_device *boo
 		printf("SPL: NAND error %d\n", ret);
 		return ret;
 	}
+	if ((IS_ENABLED(CONFIG_D213_SPL_HASH_CACHE) ||
+	     IS_ENABLED(CONFIG_D213_SPL_NAND_TRIAL)) && tstc())
+		key = getchar();
+	if (IS_ENABLED(CONFIG_D213_SPL_NAND_TRIAL) && key == 'F') {
+		compare_nand();
+		trial_ticks = stamp() - loaded;
+	}
 	if (IS_ENABLED(CONFIG_D213_SPL_HASH_CACHE))
-		hash_cache = check_hash_cache();
+		hash_cache = check_hash_cache(key);
 	puts("SPL: verifying FIT\n");
 	spl_load_init(&load, read_fit, NULL, 1);
 	verify_start = stamp();

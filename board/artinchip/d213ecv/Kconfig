@@ -25,6 +25,14 @@ config D213_SPL_HASH_CACHE
 	  loading to keep the original uncached path for this boot.
 	  Restore the incoming cache state before returning to the loader.
 
+config D213_SPL_NAND_TRIAL
+	bool "Allow a one-shot SPL SPI NAND read comparison"
+	depends on SPL_MTD_SPI_NAND && SPL_SYS_MALLOC && SPL_DM_SPI
+	help
+	  For D213ECV board qualification only. Press F while reading NAND
+	  to request 50 MHz above the normal 20 MHz board limit. Read into
+	  a scratch buffer and always boot from the original copy.
+
 config D213_TPL_TEST_WINDOW_MS
 	int "UART full memory test selection window (ms)"
 	depends on TPL
