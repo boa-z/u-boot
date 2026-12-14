@@ -2055,8 +2055,13 @@ static int fit_image_select(const void *fit, int rd_noffset, int verify)
 	fit_image_print(fit, rd_noffset, "   ");
 
 	if (verify) {
+		int valid;
+
 		puts("   Verifying Hash Integrity ... ");
-		if (!fit_image_verify(fit, rd_noffset)) {
+		bootstage_start(BOOTSTAGE_ID_ACCUM_FIT_VERIFY, "FIT image verify");
+		valid = fit_image_verify(fit, rd_noffset);
+		bootstage_accum(BOOTSTAGE_ID_ACCUM_FIT_VERIFY);
+		if (!valid) {
 			puts("Bad Data Hash\n");
 			return -EACCES;
 		}

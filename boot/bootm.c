@@ -680,9 +680,11 @@ static int bootm_load_os(struct bootm_headers *images, int boot_progress)
 
 	load_buf = map_sysmem(load, 0);
 	image_buf = map_sysmem(os.image_start, image_len);
+	bootstage_start(BOOTSTAGE_ID_ACCUM_DECOMP, "OS image load");
 	err = image_decomp(os.comp, load, os.image_start, os.type,
 			   load_buf, image_buf, image_len,
 			   decomp_len, &load_end);
+	bootstage_accum(BOOTSTAGE_ID_ACCUM_DECOMP);
 	if (err) {
 		err = handle_decomp_error(os.comp, load_end - load,
 					  decomp_len, decomp_limit, err);
