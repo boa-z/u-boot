@@ -10,7 +10,7 @@ static int do_nandfit(struct cmd_tbl *cmdtp, int flag, int argc, char *const arg
 	const void *data;
 	int node, size;
 
-	if (d213ecv_load_slot())
+	if (d213ecv_load_slot(false))
 		return CMD_RET_FAILURE;
 	node = fit_image_get_node(FIT_BUFFER, "linux-fit");
 	if (node < 0)

@@ -11,7 +11,7 @@
 
 #define SLOT_START	SZ_4M
 
-static int read_slot(struct mtd_info *mtd, void *buf, unsigned int known_size)
+static int read_slot(struct mtd_info *mtd)
 {
 	unsigned int len = 0, total = mtd->writesize;
 	loff_t off = SLOT_START;
@@ -39,31 +39,52 @@ static int read_slot(struct mtd_info *mtd, void *buf, unsigned int known_size)
 		/* Read the header first, then stop at every bad-block boundary. */
 		chunk = min_t(size_t, ALIGN(total, mtd->writesize) - len,
 			      mtd->erasesize - off % mtd->erasesize);
-		ret = mtd_read(mtd, off, chunk, &actual, buf + len);
+		ret = mtd_read(mtd, off, chunk, &actual, FIT_BUFFER + len);
 		if (ret && !mtd_is_bitflip(ret))
 			return ret;
 		if (actual != chunk)
 			return -EIO;
-		if (!len && known_size) {
-			/* Never interpret the trial header or use it for bounds. */
-			total = known_size;
-		} else if (!len) {
+		if (!len) {
 			if (IS_ENABLED(CONFIG_XPL_BUILD))
 				printf("SPL: FIT magic %08x, size %u\n",
-				       fdt_magic(buf), fdt_totalsize(buf));
-			if (fdt_check_header(buf))
+				       fdt_magic(FIT_BUFFER), fdt_totalsize(FIT_BUFFER));
+			if (fdt_check_header(FIT_BUFFER))
 				return -EINVAL;
-			total = fdt_totalsize(buf);
+			total = fdt_totalsize(FIT_BUFFER);
 			if (total > D213ECV_SLOT_SIZE)
 				return -EFBIG;
 		}
 		len += actual;
 		off += actual;
 	}
-	return known_size ? 0 : fit_check_format(buf, total);
+	return fit_check_format(FIT_BUFFER, total);
 }
 
-int d213ecv_load_slot(void)
+static int read_fast(struct mtd_info *mtd)
+{
+	struct spi_slave *slave;
+	uint saved;
+	int ret, restore;
+
+	if (!mtd->dev || device_get_uclass_id(mtd->dev->parent) != UCLASS_SPI)
+		return -ENODEV;
+	slave = dev_get_parent_priv(mtd->dev);
+	if (!slave || slave->max_hz != 20000000)
+		return -EINVAL;
+
+	/* SPI MEM claims the bus for each operation, including status reads. */
+	saved = slave->max_hz;
+	slave->max_hz = 50000000;
+	ret = read_slot(mtd);
+	slave->max_hz = saved;
+	restore = spi_claim_bus(slave);
+	if (restore)
+		return restore;
+	spi_release_bus(slave);
+	return ret;
+}
+
+int d213ecv_load_slot(bool fast)
 {
 	struct mtd_info *mtd;
 	int ret;
@@ -76,42 +97,10 @@ int d213ecv_load_slot(void)
 		return PTR_ERR(mtd);
 	if (IS_ENABLED(CONFIG_SPL_BUILD))
 		d213_probe_done();
-	ret = read_slot(mtd, FIT_BUFFER, 0);
-	put_mtd_device(mtd);
-	return ret;
-}
-
-int d213_trial_read(void *buf, unsigned int size)
-{
-	struct mtd_info *mtd;
-	struct spi_slave *slave;
-	uint saved;
-	int ret, restore;
-
-	if (!IS_ENABLED(CONFIG_SPL_BUILD) || !IS_ENABLED(CONFIG_D213_SPL_NAND_TRIAL))
-		return -EOPNOTSUPP;
-	mtd = get_mtd_device_nm("spi-nand0");
-	if (IS_ERR(mtd))
-		return PTR_ERR(mtd);
-	ret = -EINVAL;
-	if (!size || size > D213ECV_SLOT_SIZE || !mtd->dev ||
-	    device_get_uclass_id(mtd->dev->parent) != UCLASS_SPI)
-		goto out;
-	slave = dev_get_parent_priv(mtd->dev);
-	if (!slave || slave->max_hz != 20000000)
-		goto out;
-
-	/* SPI MEM claims the bus for each operation, including status reads. */
-	saved = slave->max_hz;
-	slave->max_hz = 50000000;
-	ret = read_slot(mtd, buf, size);
-	slave->max_hz = saved;
-	restore = spi_claim_bus(slave);
-	if (!restore)
-		spi_release_bus(slave);
+	if (IS_ENABLED(CONFIG_SPL_BUILD) && IS_ENABLED(CONFIG_D213_SPL_NAND_FAST) && fast)
+		ret = read_fast(mtd);
 	else
-		ret = restore;
-out:
+		ret = read_slot(mtd);
 	put_mtd_device(mtd);
 	return ret;
 }
