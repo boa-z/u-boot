@@ -115,28 +115,41 @@ static u32 attempt;
 
 static bool hash_cache;
 static u32 cached_bytes;
+static bool copy_cache;
+static u32 cached_copy_bytes, compare_ticks;
 
 /* No device owns these buffers between NAND completion and FIT handoff.
  * Keep all memory references outside the cache transition instructions.
  */
-static ulong cached_sha256(const u8 *input, uint len, u8 *out, uint chunk)
+static inline ulong cache_begin(void)
 {
 	ulong saved = csr_read(C906_MHCR);
-	ulong active;
 
 	/* th.dcache.iall, th.sync.is: discard stale lines after RX DMA. */
 	asm volatile("fence iorw, iorw\n\t.long 0x0020000b\n\t.long 0x01b0000b"
 		     ::: "memory");
 	csr_set(C906_MHCR, C906_DCACHE | C906_ALLOCATE | C906_WRITEBACK | C906_WBR);
 	asm volatile(".long 0x01b0000b" ::: "memory");
-	active = csr_read(C906_MHCR);
-	__real_sha256_csum_wd(input, len, out, chunk);
-	/* th.dcache.ciall must also commit the stack and digest to DDR. */
+	return saved;
+}
+
+static inline void cache_end(ulong saved)
+{
+	/* Commit the stack and all results to DDR before restoring MHCR. */
 	asm volatile(".long 0x0030000b\n\t.long 0x01b0000b\n\t"
 		     "csrw 0x7c1, %0\n\t.long 0x01b0000b\n\tfence iorw, iorw"
 		     : : "r"(saved) : "memory");
 	if (csr_read(C906_MHCR) != saved)
 		panic("SPL: MHCR restore failed");
+}
+
+static ulong cached_sha256(const u8 *input, uint len, u8 *out, uint chunk)
+{
+	ulong saved = cache_begin();
+	ulong active = csr_read(C906_MHCR);
+
+	__real_sha256_csum_wd(input, len, out, chunk);
+	cache_end(saved);
 	return active;
 }
 
@@ -197,8 +210,32 @@ void *__wrap_memmove(void *dst, const void *src, size_t len)
 	bool payload = measuring && (ulong)src >= (ulong)FIT_BUFFER &&
 		       (ulong)src < (ulong)FIT_BUFFER + D213ECV_SLOT_SIZE;
 	u32 before = payload ? stamp() : 0;
-	void *ret = __real_memmove(dst, src, len);
+	void *ret;
 
+	/* Only qualify non-overlapping FIT loads to the lower DDR window. */
+	if (payload && copy_cache && len >= SZ_4K &&
+	    len <= (ulong)FIT_BUFFER + D213ECV_SLOT_SIZE - (ulong)src &&
+	    (ulong)dst >= CFG_SYS_SDRAM_BASE && (ulong)dst < CONFIG_SPL_TEXT_BASE &&
+	    len <= CONFIG_SPL_TEXT_BASE - (ulong)dst) {
+		ulong saved = cache_begin();
+
+		ret = __real_memmove(dst, src, len);
+		cache_end(saved);
+		copy_ticks += stamp() - before;
+		copy_bytes += len;
+		cached_copy_bytes += len;
+		before = stamp();
+		if (memcmp(dst, src, len)) {
+			puts("SPL: copy mismatch, retry uncached\n");
+			copy_cache = false;
+			__real_memmove(dst, src, len);
+			if (memcmp(dst, src, len))
+				panic("SPL: DDR copy failed");
+		}
+		compare_ticks += stamp() - before;
+		return ret;
+	}
+	ret = __real_memmove(dst, src, len);
 	if (payload) {
 		copy_ticks += stamp() - before;
 		copy_bytes += len;
@@ -210,6 +247,9 @@ void spl_board_prepare_for_boot(void)
 {
 	u32 end = stamp();
 
+	if (cached_copy_bytes)
+		printf("SPL: checked_copy_bytes=%u compare_us=%u\n",
+		       cached_copy_bytes, compare_ticks / 4);
 	if (attempt != start)
 		printf("SPL: retry_overhead_us=%u included in total\n", (attempt - start) / 4);
 
@@ -258,6 +298,9 @@ static int load_nandfit(struct spl_image_info *image, bool fast, int *key)
 	}
 	if (IS_ENABLED(CONFIG_D213_SPL_HASH_CACHE))
 		hash_cache = check_hash_cache(*key);
+	copy_cache = hash_cache && *key == 'C';
+	if (*key == 'C')
+		printf("SPL: checked copy %s\n", copy_cache ? "enabled" : "unavailable");
 	puts("SPL: verifying FIT\n");
 	spl_load_init(&load, read_fit, NULL, 1);
 	verify_start = stamp();
@@ -280,7 +323,7 @@ static int spl_nandfit(struct spl_image_info *image, struct spl_boot_device *boo
 	asm volatile ("fence.i" ::: "memory");
 	puts("SPL: probing SPI NAND\n");
 	if (IS_ENABLED(CONFIG_D213_SPL_HASH_CACHE))
-		puts("SPL: U during NAND read for uncached SHA256\n");
+		puts("SPL: U during NAND read for uncached SHA256, C for checked cached copy\n");
 	if (fast)
 		puts("SPL: S during NAND read for slow retry, default 50 MHz\n");
 	start = stamp();
@@ -297,6 +340,8 @@ static int spl_nandfit(struct spl_image_info *image, struct spl_boot_device *boo
 	copy_ticks = 0;
 	copy_bytes = 0;
 	cached_bytes = 0;
+	cached_copy_bytes = 0;
+	compare_ticks = 0;
 	attempt = stamp();
 	return load_nandfit(image, false, &key);
 }
