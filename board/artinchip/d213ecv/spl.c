@@ -247,6 +247,8 @@ void spl_board_prepare_for_boot(void)
 {
 	u32 end = stamp();
 
+	/* Publish loaded code before the M-mode firmware handoff. */
+	asm volatile ("fence rw, rw\n\tfence.i" ::: "memory");
 	if (cached_copy_bytes)
 		printf("SPL: checked_copy_bytes=%u compare_us=%u\n",
 		       cached_copy_bytes, compare_ticks / 4);
