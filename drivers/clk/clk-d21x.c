@@ -15,8 +15,9 @@
 
 static const struct d213_gate {
 	u16 offset;
-	u16 mask;
+	u32 mask;
 } gates[] = {
+	[D213_CLK_OUT2] = { 0xe8, BIT(16) },
 	[D213_GPIO] = { 0x83c, BIT(12) },
 	[D213_SPI0] = { 0x460, BIT(12) | BIT(8) },
 	[D213_GMAC0] = { 0x440, BIT(12) | BIT(8) },
@@ -36,6 +37,8 @@ struct d21x_cmu {
 
 static int d21x_reset_request(struct reset_ctl *rst)
 {
+	if (rst->id == D213_CLK_OUT2)
+		return -EINVAL;
 	return rst->id < ARRAY_SIZE(gates) && gates[rst->id].mask ? 0 : -EINVAL;
 }
 
@@ -73,20 +76,31 @@ static int d21x_clk_enable(struct clk *clk)
 
 	if (clk->id >= ARRAY_SIZE(gates) || !gates[clk->id].mask)
 		return -EINVAL;
-	if (clk->id == D213_GMAC0) {
+	if (clk->id == D213_GMAC0 || clk->id == D213_CLK_OUT2) {
+		bool out = clk->id == D213_CLK_OUT2;
+		void __iomem *reg = cmu->base + gates[clk->id].offset;
+		ulong target = out ? 25000000 : 50000000;
+		u32 fields = out ? GENMASK(7, 0) : GENMASK(4, 0);
 		u32 pll = readl(cmu->base + PLL_INT1);
 		u32 mask = BIT(20) | BIT(18) | BIT(16);
 		ulong rate, div;
 
-		/* Derive 50 MHz without retuning the shared PLL_INT1. */
+		/* Keep the PHY reference and RMII clocks on PLL_INT1. */
 		if ((pll & mask) != mask)
 			return -EINVAL;
 		rate = cmu->osc * (FIELD_GET(GENMASK(15, 8), pll) + 1);
 		rate /= (FIELD_GET(GENMASK(5, 4), pll) + 1) * ((pll & 1) + 1);
-		div = rate / 50000000;
-		if (!div || div > 32 || rate % 50000000)
+		div = rate / target;
+		if (!div || div > fields + 1 || rate % target)
 			return -ERANGE;
-		clrsetbits_le32(cmu->base + gates[clk->id].offset, GENMASK(4, 0), div - 1);
+		if (out) {
+			u32 val = readl(reg);
+
+			if (val & GENMASK(14, 12) ||
+			    ((val & BIT(16)) && (val & fields) != div - 1))
+				return -EBUSY;
+		}
+		clrsetbits_le32(reg, fields, div - 1);
 	}
 	setbits_le32(cmu->base + gates[clk->id].offset, gates[clk->id].mask);
 	return 0;

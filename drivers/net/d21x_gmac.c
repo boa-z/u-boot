@@ -79,7 +79,7 @@ struct d21x_desc {
 
 struct d21x_mac {
 	void __iomem *base;
-	struct clk clk;
+	struct clk_bulk clocks;
 	struct reset_ctl rst;
 	struct phy_device *phy;
 	unsigned int head;
@@ -335,7 +335,7 @@ static int d21x_remove(struct udevice *dev)
 	struct d21x_mac *mac = dev_get_priv(dev);
 
 	reset_assert(&mac->rst);
-	return clk_disable(&mac->clk);
+	return clk_disable_bulk(&mac->clocks);
 }
 
 static int d21x_probe(struct udevice *dev)
@@ -352,7 +352,7 @@ static int d21x_probe(struct udevice *dev)
 	mac->base = dev_read_addr_ptr(dev);
 	if (!mac->base)
 		return -EINVAL;
-	ret = clk_get_by_index(dev, 0, &mac->clk);
+	ret = clk_get_bulk(dev, &mac->clocks);
 	if (ret)
 		return ret;
 	ret = reset_get_by_index(dev, 0, &mac->rst);
@@ -361,12 +361,15 @@ static int d21x_probe(struct udevice *dev)
 	ret = d21x_rmii_setup(dev);
 	if (ret)
 		return ret;
-	ret = clk_enable(&mac->clk);
+	ret = clk_enable_bulk(&mac->clocks);
 	if (ret)
 		return ret;
 	ret = reset_deassert(&mac->rst);
 	if (ret)
 		goto disable;
+	ret = phy_gpio_reset(dev);
+	if (ret)
+		goto reset;
 	mac->phy = dm_eth_phy_connect(dev);
 	if (!mac->phy) {
 		ret = -ENODEV;
@@ -382,7 +385,7 @@ static int d21x_probe(struct udevice *dev)
 reset:
 	reset_assert(&mac->rst);
 disable:
-	clk_disable(&mac->clk);
+	clk_disable_bulk(&mac->clocks);
 	return ret;
 }
 
