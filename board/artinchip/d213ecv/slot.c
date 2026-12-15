@@ -5,6 +5,7 @@
 #include <image.h>
 #include <mtd.h>
 #include <spi.h>
+#include <time.h>
 #include <linux/err.h>
 #include <linux/mtd/mtd.h>
 #include <linux/sizes.h>
@@ -16,6 +17,8 @@ static int read_slot(struct mtd_info *mtd)
 	unsigned int len = 0, total = mtd->writesize;
 	loff_t off = SLOT_START;
 	size_t actual, chunk;
+	ulong begin, check_us = 0, data_us = 0;
+	uint skipped = 0, reads = 0;
 	int ret;
 
 	if (!mtd_type_is_nand(mtd) || mtd->writesize != SZ_2K ||
@@ -28,10 +31,13 @@ static int read_slot(struct mtd_info *mtd)
 		if (off >= SLOT_START + D213ECV_SLOT_SIZE)
 			return -ENOSPC;
 		if (!(off % mtd->erasesize)) {
+			begin = timer_get_us();
 			ret = mtd_block_isbad(mtd, off);
+			check_us += timer_get_us() - begin;
 			if (ret < 0)
 				return ret;
 			if (ret) {
+				skipped++;
 				off += mtd->erasesize;
 				continue;
 			}
@@ -39,7 +45,10 @@ static int read_slot(struct mtd_info *mtd)
 		/* Read the header first, then stop at every bad-block boundary. */
 		chunk = min_t(size_t, ALIGN(total, mtd->writesize) - len,
 			      mtd->erasesize - off % mtd->erasesize);
+		begin = timer_get_us();
 		ret = mtd_read(mtd, off, chunk, &actual, FIT_BUFFER + len);
+		data_us += timer_get_us() - begin;
+		reads++;
 		if (ret && !mtd_is_bitflip(ret))
 			return ret;
 		if (actual != chunk)
@@ -57,6 +66,9 @@ static int read_slot(struct mtd_info *mtd)
 		len += actual;
 		off += actual;
 	}
+	if (IS_ENABLED(CONFIG_SPL_BUILD))
+		printf("SPL: NAND reads=%u skipped=%u badcheck_us=%lu data_us=%lu\n",
+		       reads, skipped, check_us, data_us);
 	return fit_check_format(FIT_BUFFER, total);
 }
 

@@ -154,6 +154,7 @@ struct sun4i_spi_priv {
 #endif
 	bool dma_ready;
 	u32 reported_hz;
+	u32 programmed_hz;
 	void __iomem *base;
 	ulong input_clock;
 	u32 freq;
@@ -298,6 +299,10 @@ static void sun4i_spi_set_speed_mode(struct udevice *dev)
 	 * 1:1 ration for sun6i/sun8i variants.
 	 */
 
+	/* D21x keeps CCR across bus releases. TCR is rebuilt on each claim. */
+	if (priv->variant->combined_clock && priv->programmed_hz == priv->freq)
+		goto mode;
+
 	div = DIV_ROUND_UP(priv->input_clock, priv->freq);
 	div_cdr2 = DIV_ROUND_UP(div, 2);
 	reg = readl(SPI_REG(priv, SPI_CCR));
@@ -315,6 +320,8 @@ static void sun4i_spi_set_speed_mode(struct udevice *dev)
 	}
 
 	writel(reg, SPI_REG(priv, SPI_CCR));
+	priv->programmed_hz = priv->freq;
+mode:
 
 	reg = readl(SPI_REG(priv, SPI_TCR));
 	reg &= ~(SPI_BIT(priv, SPI_TCR_CPOL) | SPI_BIT(priv, SPI_TCR_CPHA));
@@ -640,6 +647,7 @@ again:
 		ret = d21x_spi_read(priv, op);
 	sun4i_spi_set_cs(bus, spi_chip_select(slave->dev), false);
 	if (ret) {
+		priv->programmed_hz = 0;
 		/* A stalled XCH must not leak into the next command. */
 		if (reset_assert(&priv->reset) || reset_deassert(&priv->reset))
 			return -EIO;
