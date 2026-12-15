@@ -76,7 +76,8 @@ void harts_early_init(void)
 	 * so leave the parent and its spread spectrum settings untouched.
 	 */
 	clrsetbits_le32(cmu + SPI0, DIV_MASK, 5);
-	clrsetbits_le32(cmu + SDMC1, DIV_MASK, 11);
+	/* 200 MHz module clock, divided by at least four at the card. */
+	clrsetbits_le32(cmu + SDMC1, DIV_MASK, 2);
 	for (pin = 0; pin < 6; pin++)
 		clrsetbits_le32(pb + 4 * pin, PIN_PULL | PIN_DRIVE | PIN_MUX,
 				FIELD_PREP(PIN_DRIVE, 3) | 3);

@@ -62,7 +62,7 @@
 #define SDMC_FIFO		0x200
 
 #define SDMC_MAX_BLOCKS		8
-#define SDMC_MAX_HZ		12500000
+#define SDMC_MAX_HZ		50000000
 
 struct d21x_sdmc_plat {
 	struct mmc_config cfg;
@@ -322,8 +322,9 @@ static int d21x_probe(struct udevice *dev)
 	ret = mmc_of_parse(dev, cfg);
 	if (ret)
 		return ret;
-	cfg->host_caps &= MMC_MODE_1BIT | MMC_MODE_4BIT | MMC_CAP_NEEDS_POLL;
-	cfg->f_max = min_t(uint, cfg->f_max, SDMC_MAX_HZ);
+	cfg->host_caps &= MMC_MODE_1BIT | MMC_MODE_4BIT | MMC_CAP(SD_HS) |
+			  MMC_CAP_NEEDS_POLL;
+	cfg->f_max = min_t(uint, cfg->f_max, min_t(ulong, SDMC_MAX_HZ, sd->rate / 4));
 	if (cfg->f_max < cfg->f_min || cfg->f_min > 400000)
 		return -ERANGE;
 	ret = clk_enable(sd->clk);
