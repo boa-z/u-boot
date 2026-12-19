@@ -55,3 +55,4 @@ config BOARD_SPECIFIC_OPTIONS
 	imply CMD_SBI
 
 endif
+

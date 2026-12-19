@@ -3254,3 +3254,8 @@ config CMD_SPAWN_NUM_JOBS
 	  spawn command.
 
 endif
+
+config CMD_AICUPG
+	bool "aicupg autonomous firmware upgrade command"
+	depends on USB_GADGET && AICUPG_ARTINCHIP
+	default y

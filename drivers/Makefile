@@ -110,6 +110,7 @@ obj-y += scsi/
 obj-y += sound/
 obj-y += spmi/
 obj-y += watchdog/
+obj-$(CONFIG_AICUPG_ARTINCHIP) += aicupg/
 obj-$(CONFIG_QE) += qe/
 obj-$(CONFIG_U_QE) += qe/
 obj-y += mailbox/

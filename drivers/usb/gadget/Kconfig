@@ -373,3 +373,10 @@ config SPL_SDP_USB_DEV
 	  so it can be used in compiled environment.
 
 endif # SPL_USB_GADGET
+
+config USB_FUNCTION_AICUPGUSB_ARTINCHIP
+	bool "ArtInChip AICUPG bulk USB gadget"
+	depends on USB_GADGET
+	help
+	  Expose the GPL-compatible ArtInChip UPGC/UPGR bulk protocol used by
+	  artinchip-flash. The implementation is independent of the GUI tool.
