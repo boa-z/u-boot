@@ -85,6 +85,12 @@ config APPLE_SPI
 	  Enable the Apple SPI driver. This driver can be used to
 	  access the SPI flash and keyboard on machines based on Apple SoCs.
 
+config ARTINCHIP_SPI
+	bool "ArtInChip SPI Driver"
+	select SPI_MEM
+	help
+	  Enable support for SPI controllers on ArtInChip SoCs.
+
 config ATCSPI200_SPI
 	bool "Andestech ATCSPI200 SPI driver"
 	help
