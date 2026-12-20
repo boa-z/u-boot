@@ -95,6 +95,20 @@ config USB_GADGET_PRODUCT_NUM
 	help
 	  Product ID of the USB device emulated, reported to the host device.
 
+menuconfig USB_GADGET_AIC
+	bool "ArtInChip USB2.0 Device controller"
+	select USB_GADGET_DUALSPEED
+	if USB_GADGET_AIC
+	choice
+		prompt "Select ArtInChip UDC device"
+		default AIC_USB_UDC_V10
+		config AIC_USB_UDC_V10
+			bool "aic-udc-v1.0"
+		config AIC_USB_UDC_V20
+			bool "aic-udc-v2.0"
+	endchoice
+	endif
+
 config USB_GADGET_ATMEL_USBA
 	bool "Atmel USBA"
 	depends on ARCH_AT91
@@ -141,6 +155,14 @@ config USB_GADGET_DWC2_OTG_PHY_BUS_WIDTH_8
 	  PHY interface width to 8 bits, rather than the default (16 bits).
 
 endif # USB_GADGET_DWC2_OTG
+
+config USB_GADGET_AIC
+	bool "ArtInChip USB device controller"
+	depends on DM_USB_GADGET
+	select USB_GADGET_DUALSPEED
+	help
+	  Enable the ArtInChip on-chip USB device controller used by the
+	  D21x BootROM upgrade path.
 
 config USB_GADGET_OS_DESCRIPTORS
 	bool "USB OS Feature Descriptors support"
@@ -373,3 +395,10 @@ config SPL_SDP_USB_DEV
 	  so it can be used in compiled environment.
 
 endif # SPL_USB_GADGET
+
+config USB_FUNCTION_AICUPGUSB_ARTINCHIP
+	bool "ArtInChip AICUPG bulk USB gadget"
+	depends on USB_GADGET
+	help
+	  Expose the GPL-compatible ArtInChip UPGC/UPGR bulk protocol used by
+	  artinchip-flash. The implementation is independent of the GUI tool.
