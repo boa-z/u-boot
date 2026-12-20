@@ -210,6 +210,14 @@ config SYSRESET_SBI
 	  The RISC-V platform specification mandates the extension for rich
 	  operating system platforms.
 
+config SPL_SYSRESET_SBI
+	bool
+	depends on SPL_SYSRESET && SYSRESET_SBI
+
+config TPL_SYSRESET_SBI
+	bool
+	depends on TPL_SYSRESET && SYSRESET_SBI
+
 config SYSRESET_SOCFPGA
 	bool "Enable support for Intel SOCFPGA family"
 	depends on ARCH_SOCFPGA && (ARCH_SOCFPGA_GEN5 || ARCH_SOCFPGA_ARRIA10)
