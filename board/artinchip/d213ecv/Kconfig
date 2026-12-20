@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: GPL-2.0+
+if TARGET_D213ECV
+
+config SYS_BOARD
+	default "d213ecv"
+
+config SYS_VENDOR
+	default "artinchip"
+
+config SYS_CPU
+	default "generic"
+
+config SYS_CONFIG_NAME
+	default "d213ecv"
+
+config TEXT_BASE
+	default 0x40200000
+
+config D213_SPL_NAND_FAST
+	bool "Qualify 50 MHz SPI NAND boot with a slow retry"
+	depends on SPL_MTD_SPI_NAND && SPL_DM_SPI
+	help
+	  For D213ECV development only. After probing at the normal rate,
+	  request 50 MHz for the kernel slot. Retry once at the board
+	  default if reading or FIT verification fails, or if S is pressed.
+	  Both paths require the same FIT hashes before handoff.
+	  Leave disabled on boards without high speed read qualification.
+
+config D213_SPL_USB_BOOT
+	bool "Use the preloaded USB RAM image in SPL"
+	depends on SPL_RAM_DEVICE
+	help
+	  Select the RAM image loader for the USB updater SPL. This is enabled
+	  only in the USB updater build. The NAND boot SPL leaves this disabled
+	  and selects SPI NAND as its source.
+
+config D213_TPL_TEST_WINDOW_MS
+	int "UART full memory test selection window (ms)"
+	depends on TPL
+	range 0 2000
+	default 100
+	help
+	  Send an uppercase T during power-on to test every DDR word.
+	  Zero checks buffered input once without waiting. The default
+	  memory check always covers both ends of every 4 KiB page.
+
+config BOARD_SPECIFIC_OPTIONS
+	def_bool y
+	select GENERIC_RISCV
+	select ARCH_ARTINCHIP_D21X
+	select SUPPORT_SPL
+	select SUPPORT_TPL
+	imply OF_HAS_PRIOR_STAGE
+	imply SYS_NS16550
+	imply CMD_SBI
+
+endif

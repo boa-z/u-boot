@@ -13,6 +13,7 @@ Board-specific doc
    alliedtelesis/index
    allwinner/index
    amlogic/index
+   artinchip/index
    anbernic/index
    apple/index
    armltd/index

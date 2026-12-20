@@ -1,0 +1,295 @@
+// SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+/dts-v1/;
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/clock/artinchip,d213-cmu.h>
+
+/ {
+	model = "ArtInChip D213ECV-DEMO-V4-0";
+	compatible = "artinchip,d213ecv-demo-v4-0", "artinchip,d213";
+	#address-cells = <2>;
+	#size-cells = <2>;
+
+	wdt_reboot: wdt-reboot {
+		compatible = "wdt-reboot";
+		wdt = <&wdt>;
+	};
+
+	aliases { serial0 = &uart0; };
+	chosen {
+		stdout-path = "serial0:115200n8";
+		bootargs = "console=ttyS0,115200n8 earlycon rdinit=/init";
+	};
+
+	memory@40000000 {
+		device_type = "memory";
+		reg = <0 0x40000000 0 0x8000000>;
+	};
+
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+		/* Support either resident firmware layout. */
+		firmware@40000000 {
+			reg = <0 0x40000000 0 0x200000>;
+			no-map;
+		};
+		firmware@47fe0000 {
+			reg = <0 0x47fe0000 0 0x20000>;
+			no-map;
+		};
+	};
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		timebase-frequency = <4000000>;
+		cpu@0 {
+			device_type = "cpu";
+			compatible = "thead,c906", "riscv";
+			reg = <0>;
+			status = "okay";
+			mmu-type = "riscv,sv39";
+			riscv,isa = "rv64imafdc_zicsr_zifencei";
+			riscv,isa-base = "rv64i";
+			riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "zicsr", "zifencei";
+			intc: interrupt-controller {
+				compatible = "riscv,cpu-intc";
+				interrupt-controller;
+				#address-cells = <0>;
+				#interrupt-cells = <1>;
+			};
+		};
+	};
+
+	soc {
+		compatible = "simple-bus";
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+		clint@24000000 {
+			compatible = "thead,c900-clint";
+			reg = <0 0x24000000 0 0x10000>;
+			interrupts-extended = <&intc 3 &intc 7>;
+		};
+		plic: interrupt-controller@20000000 {
+			bootph-pre-ram;
+			compatible = "thead,c900-plic";
+			reg = <0 0x20000000 0 0x400000>;
+			#interrupt-cells = <1>;
+			#address-cells = <0>;
+			interrupt-controller;
+			interrupts-extended = <&intc 0xffffffff &intc 9>;
+			riscv,ndev = <159>;
+		};
+		uart0: serial@18710000 {
+			compatible = "ns16550a";
+			reg = <0 0x18710000 0 0x400>;
+			reg-shift = <2>;
+			reg-io-width = <4>;
+			clock-frequency = <48000000>;
+			interrupts-extended = <&plic 76>;
+			status = "okay";
+		};
+	};
+};
+
+/ {
+	osc: clock-24000000 {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <24000000>;
+	};
+
+	soc {
+		cmu: clock-controller@18020000 {
+			compatible = "artinchip,d213-cmu";
+			reg = <0 0x18020000 0 0x1000>;
+			clocks = <&osc>;
+			#clock-cells = <1>;
+			#reset-cells = <1>;
+		};
+
+		ehci1: usb@10220000 {
+			compatible = "artinchip,d213-ehci", "generic-ehci";
+			reg = <0 0x10220000 0 0x100>;
+			interrupts-extended = <&plic 37>;
+			clocks = <&cmu D213_USBH1>;
+			resets = <&cmu D213_USBH1>;
+			phys = <&usbphy1>;
+			phy-names = "usb";
+		};
+		udc0: udc@10200000 {
+			compatible = "artinchip,aic-udc-v1.0";
+			reg = <0 0x10200000 0 0x8100>;
+			interrupts-extended = <&plic 34>;
+			clocks = <&cmu D213_USBD>, <&cmu D213_USBPHY0>;
+			clock-names = "udc", "phy";
+			resets = <&cmu D213_USBD>, <&cmu D213_USBPHY0>;
+			reset-names = "udc", "phy";
+			artinchip,syscfg = <&syscfg>;
+			status = "okay";
+		};
+		usbphy1: phy@10220800 {
+			compatible = "artinchip,d213-usb1-phy";
+			reg = <0 0x10220800 0 0x1c>;
+			clocks = <&cmu D213_USBPHY1>;
+			resets = <&cmu D213_USBPHY1>;
+			artinchip,syscfg = <&syscfg>;
+			#phy-cells = <0>;
+		};
+		gmac0: ethernet@10280000 {
+			compatible = "artinchip,d213-gmac";
+			reg = <0 0x10280000 0 0x10000>;
+			interrupts-extended = <&plic 39>;
+			clocks = <&cmu D213_GMAC0>, <&cmu D213_CLK_OUT2>;
+			clock-names = "mac", "phy";
+			pinctrl-names = "default";
+			pinctrl-0 = <&rmii0_pins &clkout2_pins>;
+			resets = <&cmu D213_GMAC0>;
+			artinchip,syscfg = <&syscfg 0x410>;
+			phy-mode = "rmii";
+			phy-handle = <&phy0>;
+			max-speed = <100>;
+			status = "okay";
+
+			mdio {
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				phy0: ethernet-phy@1 {
+					reg = <1>;
+					reset-gpios = <&pinctrl 66 GPIO_ACTIVE_LOW>;
+					reset-assert-us = <20000>;
+					reset-deassert-us = <50000>;
+				};
+			};
+		};
+
+		syscfg: syscon@18000000 {
+			compatible = "artinchip,d213-syscfg", "syscon";
+			reg = <0 0x18000000 0 0x1000>;
+			clocks = <&cmu D213_SYSCFG>;
+			resets = <&cmu D213_SYSCFG>;
+		};
+
+		dma: dma-controller@10000000 {
+			compatible = "artinchip,d213-dma";
+			reg = <0 0x10000000 0 0x1000>;
+			interrupts-extended = <&plic 32>;
+			clocks = <&cmu D213_DMA>;
+			resets = <&cmu D213_DMA>;
+			#dma-cells = <1>;
+			bootph-pre-ram;
+		};
+
+		pinctrl: pinctrl@18700000 {
+			compatible = "artinchip,d213-pinctrl";
+			reg = <0 0x18700000 0 0x1000>;
+			clocks = <&cmu D213_GPIO>;
+			resets = <&cmu D213_GPIO>;
+			interrupt-parent = <&plic>;
+			interrupts = <68>,
+				     <69>,
+				     <70>,
+				     <71>,
+				     <72>,
+				     <73>;
+			gpio-controller;
+			#gpio-cells = <2>;
+			gpio-ranges = <&pinctrl 0 0 112>;
+			gpio-reserved-ranges = <100 12>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+			#address-cells = <0>;
+
+			uart0_pins: uart0-pins {
+				function = "uart0";
+				groups = "uart0";
+			};
+		};
+		wdt: watchdog@19000000 {
+			u-boot,noautostart;
+			compatible = "artinchip,d213-wdt";
+			reg = <0 0x19000000 0 0x1000>;
+			interrupts-extended = <&plic 64>;
+			clocks = <&cmu D213_WDT>;
+			resets = <&cmu D213_WDT>;
+		};
+		sid: efuse@19010000 {
+			compatible = "artinchip,d213-sid";
+			reg = <0 0x19010000 0 0x300>;
+			clocks = <&cmu D213_SID>;
+			resets = <&cmu D213_SID>;
+		};
+
+		sdmc1: mmc@10450000 {
+			compatible = "artinchip,d213-sdmc";
+			reg = <0 0x10450000 0 0x1000>;
+			interrupts-extended = <&plic 47>;
+			clocks = <&cmu D213_SDMC1>;
+			resets = <&cmu D213_SDMC1>;
+			pinctrl-names = "default";
+			pinctrl-0 = <&sdmc1_pins &sd_bias>;
+			bus-width = <4>;
+			max-frequency = <50000000>;
+			cap-sd-highspeed;
+			broken-cd;
+			no-mmc;
+			no-sdio;
+		};
+
+		spi@10400000 {
+			pinctrl-names = "default";
+			pinctrl-0 = <&spi0_pins>;
+			compatible = "artinchip,aic-spi-v1.0";
+			reg = <0 0x10400000 0 0x1000>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			clocks = <&cmu D213_SPI0>;
+			resets = <&cmu D213_SPI0>;
+			clock-names = "mod";
+			dmas = <&dma 10>;
+			dma-names = "rx";
+
+			flash@0 {
+				compatible = "spi-nand";
+				reg = <0>;
+				spi-max-frequency = <20000000>;
+				spi-rx-bus-width = <1>;
+			};
+		};
+	};
+};
+
+&pinctrl {
+	rmii0_pins: rmii0-pins {
+		function = "rmii0";
+		groups = "rmii0";
+	};
+
+	clkout2_pins: clkout2-pins {
+		function = "clkout2";
+		groups = "clkout2";
+	};
+
+	sdmc1_pins: sdmc1-pins {
+		function = "sdmc1";
+		groups = "sdmc1";
+	};
+
+	sd_bias: sd-bias-pins {
+		pins = "PC0", "PC1", "PC2", "PC3", "PC4", "PC5", "PC6";
+		bias-pull-up;
+	};
+
+	spi0_pins: spi0-pins {
+		function = "spi0";
+		groups = "spi0";
+	};
+};
+
+&uart0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&uart0_pins>;
+};

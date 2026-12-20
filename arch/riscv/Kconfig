@@ -6,11 +6,7 @@ config SYS_ARCH
 
 config ARCH_ARTINCHIP_D21X
 	bool
-	help
-	  Common ArtInChip D21x peripheral support. Board Kconfig files select
-	  this symbol when the SoC uses the D21x clock, reset and peripheral
-	  register layout. New D211 or D21x-family boards should select this
-	  symbol from their board Kconfig instead of depending on a D213 target.
+
 
 choice
 	prompt "Target select"
@@ -28,9 +24,6 @@ config TARGET_BEAGLEBOARD_BEAGLEVFIRE
 config TARGET_D213ECV
 	bool "Support ArtInChip D213ECV demo board"
 	select ARCH_ARTINCHIP_D21X
-	help
-	  Boot from SPI NAND with an M-mode SPL, OpenSBI and S-mode U-Boot.
-	  Use the firmware device tree and boot a preloaded Linux FIT.
 
 config TARGET_K230_CANMV
 	bool "Support K230 CanMV Board"
@@ -67,6 +60,9 @@ config TARGET_SIPEED_MAIX
 
 config TARGET_SPACEMIT_K1
 	bool "Support Spacemit K1 SoC"
+
+config TARGET_SPACEMIT_K3
+	bool "Support SpacemiT K3 SoC"
 
 config TARGET_STARFIVE_VISIONFIVE2
 	bool "Support StarFive VisionFive2 Board"
@@ -140,6 +136,7 @@ source "board/sophgo/milkv_duo/Kconfig"
 source "board/sophgo/milkv_duo_256m/Kconfig"
 source "board/sophgo/licheerv_nano/Kconfig"
 source "board/spacemit/k1/Kconfig"
+source "board/spacemit/k3/Kconfig"
 source "board/starfive/visionfive2/Kconfig"
 source "board/thead/th1520_lpi4a/Kconfig"
 source "board/xilinx/mbv/Kconfig"
@@ -154,6 +151,7 @@ source "arch/riscv/cpu/mpfs/Kconfig"
 source "arch/riscv/cpu/generic/Kconfig"
 source "arch/riscv/cpu/jh7110/Kconfig"
 source "arch/riscv/cpu/k1/Kconfig"
+source "arch/riscv/cpu/k3/Kconfig"
 source "arch/riscv/cpu/k230/Kconfig"
 source "arch/riscv/cpu/th1520/Kconfig"
 

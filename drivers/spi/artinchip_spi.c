@@ -15,15 +15,11 @@
 #include <spi-mem.h>
 #include <dma.h>
 #include <errno.h>
-#include <fdt_support.h>
 #include <reset.h>
 #include <wait_bit.h>
 #include <asm/bitops.h>
-#include <asm/gpio.h>
-#include <asm/cache.h>
 #include <asm/io.h>
 #include <linux/iopoll.h>
-#include <hexdump.h>
 
 DECLARE_GLOBAL_DATA_PTR;
 
