@@ -271,6 +271,13 @@ config MMC_TRACE
 
 	  If you need to see the MMC core message, say Y.
 
+config MMC_D21X
+	bool "ArtInChip D21x SD host controller"
+	depends on MMC && DM_MMC && CLK && DM_RESET
+	help
+	  Read SD cards on the ArtInChip D213 using polled, programmed I/O
+	  in U-Boot proper. Supports 1- and 4-bit legacy SD operation.
+
 config MMC_DAVINCI
 	bool "TI DAVINCI Multimedia Card Interface support"
 	depends on ARCH_DAVINCI

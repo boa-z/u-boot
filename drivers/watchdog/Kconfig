@@ -183,6 +183,13 @@ config WDT_CORTINA
 	  This driver support all CPU ISAs supported by Cortina
 	  Access CAxxxx SoCs.
 
+config WDT_D21X
+	bool "ArtInChip D21x watchdog timer"
+	depends on WDT && CLK && DM_RESET
+	help
+	  Control the four-profile ArtInChip D213 watchdog in U-Boot proper.
+	  Use the active profile without changing firmware protection settings.
+
 config WDT_DA9063
 	bool "DA9063 watchdog timer support"
 	depends on WDT && DM_PMIC_DA9063
