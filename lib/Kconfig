@@ -839,6 +839,13 @@ config MD5
 	  security applications, but it can be useful for providing a quick
 	  checksum of a block of data.
 
+config TPL_MD5
+	bool "Support MD5 algorithm in TPL"
+	depends on TPL && TPL_LIBGENERIC_SUPPORT
+	help
+	  Enable MD5 for checking legacy image formats in TPL.
+	  This digest does not authenticate the image.
+
 config SPL_MD5
 	bool "Support MD5 algorithm in SPL"
 	depends on SPL

@@ -158,6 +158,8 @@ source "drivers/w1-eeprom/Kconfig"
 
 source "drivers/watchdog/Kconfig"
 
+source "drivers/aicupg/Kconfig"
+
 source "drivers/xen/Kconfig"
 
 config PHYS_TO_BUS
