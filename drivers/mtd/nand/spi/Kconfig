@@ -6,3 +6,8 @@ menuconfig MTD_SPI_NAND
 	select SPI_MEM
 	help
 	  This is the framework for the SPI NAND device drivers.
+
+config SPL_MTD_SPI_NAND_WINBOND_ONLY
+	bool
+	depends on MTD_SPI_NAND
+	default y if TARGET_D213ECV
