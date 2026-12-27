@@ -76,7 +76,8 @@ void harts_early_init(void)
 	 * TPL already trained DDR on PLL_FRA0. We execute from that DDR,
 	 * so leave the parent and its spread spectrum settings untouched.
 	 */
-	clrsetbits_le32(cmu + SPI0, DIV_MASK, 5);
+	/* The ROM may gate SPI0 again after loading SPL. */
+	clrsetbits_le32(cmu + SPI0, DIV_MASK, CLK_ENABLE | 5);
 	/* 200 MHz module clock, divided by at least four at the card. */
 	clrsetbits_le32(cmu + SDMC1, DIV_MASK, 2);
 	for (pin = 0; pin < 6; pin++)
