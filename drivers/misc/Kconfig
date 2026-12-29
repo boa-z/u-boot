@@ -45,6 +45,7 @@ config VPL_MISC
 
 config D213_SID
 	bool "ArtInChip D213 SID calibration data"
+	depends on SOC_ARTINCHIP_D213
 	depends on MISC && CLK && DM_RESET
 	help
 	  Expose read-only calibration and DRAM identification fields from

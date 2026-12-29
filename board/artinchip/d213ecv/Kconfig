@@ -4,9 +4,6 @@ if TARGET_D213ECV
 config SYS_BOARD
 	default "d213ecv"
 
-config SYS_VENDOR
-	default "artinchip"
-
 config SYS_CPU
 	default "generic"
 
@@ -47,7 +44,6 @@ config D213_TPL_TEST_WINDOW_MS
 config BOARD_SPECIFIC_OPTIONS
 	def_bool y
 	select GENERIC_RISCV
-	select ARCH_ARTINCHIP_D21X
 	select SUPPORT_SPL
 	select SUPPORT_TPL
 	imply OF_HAS_PRIOR_STAGE

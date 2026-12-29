@@ -3,6 +3,11 @@
 ArtInChip boards
 ================
 
+A board target selects its SoC, which selects the family and then
+ARCH_ARTINCHIP. Only the vendor directory is common to all families.
+Keep clock, reset and pin control dependencies at the narrowest supported
+level. The D213ECV board owns the DDR setup and boot media policy.
+
 The ArtInChip ports are maintained in three layers.  The layers are kept
 separate so that a new SoC can reuse the common drivers without inheriting the
 board recovery protocol.

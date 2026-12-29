@@ -124,6 +124,7 @@ config BCM_SR_PCIE_PHY
 
 config PHY_D213_USB
 	bool "ArtInChip D213 USB1 host PHY"
+	depends on SOC_ARTINCHIP_D213
 	depends on PHY && CLK && DM_RESET
 	select SYSCON
 	help

@@ -3,6 +3,7 @@ M:	boa-z <boa-z@outlook.com>
 S:	Maintained
 F:	arch/riscv/dts/d213ecv.dts
 F:	arch/riscv/dts/d213ecv-u-boot.dtsi
+F:	board/artinchip/Kconfig
 F:	board/artinchip/d213ecv/
 F:	configs/d213ecv_defconfig
 F:	configs/d213ecv_tpl.config

@@ -273,6 +273,7 @@ config MMC_TRACE
 
 config MMC_D21X
 	bool "ArtInChip D21x SD host controller"
+	depends on ARCH_ARTINCHIP_D21X
 	depends on MMC && DM_MMC && CLK && DM_RESET
 	help
 	  Read SD cards on the ArtInChip D213 using polled, programmed I/O

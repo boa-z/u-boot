@@ -185,6 +185,7 @@ config WDT_CORTINA
 
 config WDT_D21X
 	bool "ArtInChip D21x watchdog timer"
+	depends on ARCH_ARTINCHIP_D21X
 	depends on WDT && CLK && DM_RESET
 	help
 	  Control the four-profile ArtInChip D213 watchdog in U-Boot proper.
