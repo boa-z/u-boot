@@ -7,7 +7,18 @@ menuconfig MTD_SPI_NAND
 	help
 	  This is the framework for the SPI NAND device drivers.
 
+config SPL_MTD_SPI_NAND
+	bool "SPI NAND device support in SPL"
+	depends on SPL_MTD && SPL_DM_SPI && MTD_SPI_NAND
+	help
+	  Build SPI NAND and the shared NAND core for SPL users of MTD.
+	  Boards which load images through SPI memory operations do not
+	  need the parallel NAND loader or its raw image offsets.
+
 config SPL_MTD_SPI_NAND_WINBOND_ONLY
-	bool
-	depends on MTD_SPI_NAND
-	default y if TARGET_D213ECV
+	bool "Limit SPL SPI NAND detection to Winbond devices"
+	depends on SPL_MTD_SPI_NAND
+	help
+	  Omit other manufacturer tables to save space on boards which
+	  boot exclusively from Winbond SPI NAND. U-Boot proper retains
+	  the full manufacturer list.

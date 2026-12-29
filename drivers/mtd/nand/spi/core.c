@@ -1224,7 +1224,7 @@ static const struct nand_ops spinand_ops = {
 };
 
 static const struct spinand_manufacturer *spinand_manufacturers[] = {
-#ifdef CONFIG_SPL_BUILD
+#if CONFIG_IS_ENABLED(MTD_SPI_NAND_WINBOND_ONLY)
 	&winbond_spinand_manufacturer,
 #else
 	&alliancememory_spinand_manufacturer,
