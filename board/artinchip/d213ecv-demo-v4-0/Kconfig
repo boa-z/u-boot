@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: GPL-2.0+
-if TARGET_D213ECV
+if TARGET_D213ECV_DEMO_V4_0
 
 config SYS_BOARD
-	default "d213ecv"
+	default "d213ecv-demo-v4-0"
 
 config SYS_CPU
 	default "generic"
 
 config SYS_CONFIG_NAME
-	default "d213ecv"
+	default "d213ecv-demo-v4-0"
 
 config TEXT_BASE
 	default 0x40200000
@@ -17,7 +17,7 @@ config D213_SPL_NAND_FAST
 	bool "Qualify 50 MHz SPI NAND boot with a slow retry"
 	depends on SPL_MTD_SPI_NAND && SPL_DM_SPI
 	help
-	  For D213ECV development only. After probing at the normal rate,
+	  For D213ECV-DEMO-V4-0 development only. After probing at the normal rate,
 	  request 50 MHz for the kernel slot. Retry once at the board
 	  default if reading or FIT verification fails, or if S is pressed.
 	  Both paths require the same FIT hashes before handoff.

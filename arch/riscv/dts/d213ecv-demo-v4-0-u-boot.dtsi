@@ -46,7 +46,7 @@
 #if defined(CONFIG_OF_BOARD) && !defined(CONFIG_MULTI_DTB_FIT)
 	/* SPL must supply the control DTB to OpenSBI and U-Boot proper. */
 	fdt-1 {
-		description = "D213ECV control device tree";
+		description = "D213ECV-DEMO-V4-0 control device tree";
 		type = "flat_dt";
 		arch = "riscv";
 		compression = "none";
@@ -64,7 +64,7 @@
 
 #if defined(CONFIG_OF_BOARD) && !defined(CONFIG_MULTI_DTB_FIT)
 &{/binman/itb/fit/configurations/conf-1} {
-	description = "D213ECV OpenSBI and U-Boot";
+	description = "D213ECV-DEMO-V4-0 OpenSBI and U-Boot";
 	fdt = "fdt-1";
 };
 #endif

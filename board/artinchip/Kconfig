@@ -16,6 +16,6 @@ if ARCH_ARTINCHIP
 config SYS_VENDOR
 	default "artinchip"
 
-source "board/artinchip/d213ecv/Kconfig"
+source "board/artinchip/d213ecv-demo-v4-0/Kconfig"
 
 endif

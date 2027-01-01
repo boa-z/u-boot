@@ -1,14 +1,14 @@
-ARTINCHIP D213ECV DEMO BOARD
+ARTINCHIP D213ECV-DEMO-V4-0 BOARD
 M:	boa-z <boa-z@outlook.com>
 S:	Maintained
-F:	arch/riscv/dts/d213ecv.dts
-F:	arch/riscv/dts/d213ecv-u-boot.dtsi
+F:	arch/riscv/dts/d213ecv-demo-v4-0.dts
+F:	arch/riscv/dts/d213ecv-demo-v4-0-u-boot.dtsi
 F:	board/artinchip/Kconfig
-F:	board/artinchip/d213ecv/
-F:	configs/d213ecv_defconfig
-F:	configs/d213ecv_tpl.config
+F:	board/artinchip/d213ecv-demo-v4-0/
+F:	configs/d213ecv_demo_v4_0_defconfig
+F:	configs/d213ecv_demo_v4_0_tpl.config
 F:	drivers/clk/clk-d21x.c
-F:	include/configs/d213ecv.h
+F:	include/configs/d213ecv-demo-v4-0.h
 F:	drivers/dma/d21x-dma.c
 F:	drivers/phy/phy-d213-usb.c
 F:	drivers/misc/d213_sid.c
