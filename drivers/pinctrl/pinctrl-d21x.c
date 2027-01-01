@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-/* ArtInChip D21x pin controller. Pin layout follows Linux pinctrl-artinchip-d21x. */
+/* ArtInChip D21x and D33x application pin controllers. */
 
 #include <clk.h>
 #include <dm.h>
@@ -25,19 +25,18 @@
 #define PIN_UP		3
 #define PIN_IN		BIT(16)
 #define PIN_OUT		BIT(17)
-#define D21X_NPINS	112
 
 struct d21x_pinctrl {
 	void __iomem *base;
 	struct clk clk;
 };
 
-/* GPIO numbers are contiguous even though the last two banks are not. */
+/* The last two D213 banks are outside the A through F register range. */
 static const struct d21x_bank {
 	char name;
 	u8 index;
 	u8 first;
-} banks[] = {
+} d213_banks[] = {
 	{ 'A', 0, 0 }, { 'B', 1, 12 }, { 'C', 2, 24 }, { 'D', 3, 32 },
 	{ 'E', 4, 60 }, { 'F', 5, 80 }, { 'U', 14, 96 }, { 'P', 15, 100 },
 };
@@ -47,7 +46,7 @@ static const struct d21x_group {
 	u8 first;
 	u16 pins;
 	u8 mux;
-} groups[] = {
+} d213_groups[] = {
 	{ "uart0", 0, GENMASK(1, 0), 5 },
 	{ "spi0", 12, GENMASK(5, 0), 3 },
 	{ "sdmc1", 24, GENMASK(6, 0), 2 },
@@ -59,11 +58,54 @@ static const struct d21x_group {
 	{ "i2c3", 10, GENMASK(1, 0), 4 },
 };
 
-static const struct d21x_bank *d21x_bank(unsigned int pin)
+static const struct d21x_bank d33x_banks[] = {
+	{ 'A', 0, 0 }, { 'B', 1, 20 }, { 'C', 2, 32 }, { 'D', 3, 40 },
+	{ 'E', 4, 72 }, { 'F', 5, 100 }, { 'G', 6, 128 }, { 'H', 7, 132 },
+};
+
+static const struct d21x_group d33x_groups[] = {
+	{ "uart0", 0, GENMASK(1, 0), 11 },
+	{ "spi0", 20, GENMASK(5, 0), 3 },
+	{ "sdmc1", 32, GENMASK(5, 0), 2 },
+	{ "i2c3", 46, GENMASK(1, 0), 5 },
+};
+
+struct d21x_soc {
+	const struct d21x_bank *banks;
+	const struct d21x_group *groups;
+	unsigned int nbanks;
+	unsigned int ngroups;
+	unsigned int npins;
+};
+
+static const struct d21x_soc d213_soc = {
+	.banks = d213_banks,
+	.groups = d213_groups,
+	.nbanks = ARRAY_SIZE(d213_banks),
+	.ngroups = ARRAY_SIZE(d213_groups),
+	.npins = 112,
+};
+
+static const struct d21x_soc d33x_soc = {
+	.banks = d33x_banks,
+	.groups = d33x_groups,
+	.nbanks = ARRAY_SIZE(d33x_banks),
+	.ngroups = ARRAY_SIZE(d33x_groups),
+	.npins = 134,
+};
+
+static const struct d21x_soc *d21x_soc_data(struct udevice *dev)
 {
+	return (const struct d21x_soc *)dev_get_driver_data(dev);
+}
+
+static const struct d21x_bank *d21x_bank(struct udevice *dev, unsigned int pin)
+{
+	const struct d21x_soc *soc = d21x_soc_data(dev);
+	const struct d21x_bank *banks = soc->banks;
 	int i;
 
-	for (i = ARRAY_SIZE(banks) - 1; i > 0; i--)
+	for (i = soc->nbanks - 1; i > 0; i--)
 		if (pin >= banks[i].first)
 			break;
 	return &banks[i];
@@ -71,7 +113,7 @@ static const struct d21x_bank *d21x_bank(unsigned int pin)
 
 static void __iomem *d21x_cfg(struct udevice *dev, unsigned int pin)
 {
-	const struct d21x_bank *bank = d21x_bank(pin);
+	const struct d21x_bank *bank = d21x_bank(dev, pin);
 	struct d21x_pinctrl *priv = dev_get_priv(dev);
 
 	return priv->base + bank->index * BANK_STRIDE + PIN_CFG(pin - bank->first);
@@ -79,12 +121,12 @@ static void __iomem *d21x_cfg(struct udevice *dev, unsigned int pin)
 
 static int d21x_pin_count(struct udevice *dev)
 {
-	return D21X_NPINS;
+	return d21x_soc_data(dev)->npins;
 }
 
 static const char *d21x_pin_name(struct udevice *dev, unsigned int pin)
 {
-	const struct d21x_bank *bank = d21x_bank(pin);
+	const struct d21x_bank *bank = d21x_bank(dev, pin);
 	static char name[PINNAME_SIZE];
 
 	snprintf(name, sizeof(name), "P%c%u", bank->name, pin - bank->first);
@@ -98,8 +140,8 @@ static int d21x_muxing(struct udevice *dev, unsigned int pin, char *buf, int siz
 	const char *name = mux == PIN_GPIO ? "gpio" : "";
 	unsigned int i;
 
-	for (i = 0; i < ARRAY_SIZE(groups); i++) {
-		const struct d21x_group *g = &groups[i];
+	for (i = 0; i < d21x_soc_data(dev)->ngroups; i++) {
+		const struct d21x_group *g = &d21x_soc_data(dev)->groups[i];
 
 		if (pin - g->first < 16 && (g->pins & BIT(pin - g->first)) && mux == g->mux)
 			name = g->name;
@@ -110,12 +152,12 @@ static int d21x_muxing(struct udevice *dev, unsigned int pin, char *buf, int siz
 
 static int d21x_group_count(struct udevice *dev)
 {
-	return ARRAY_SIZE(groups);
+	return d21x_soc_data(dev)->ngroups;
 }
 
 static const char *d21x_group_name(struct udevice *dev, unsigned int group)
 {
-	return groups[group].name;
+	return d21x_soc_data(dev)->groups[group].name;
 }
 
 static int d21x_mux_group(struct udevice *dev, unsigned int group, unsigned int function)
@@ -123,9 +165,9 @@ static int d21x_mux_group(struct udevice *dev, unsigned int group, unsigned int 
 	const struct d21x_group *g;
 	unsigned int i;
 
-	if (group >= ARRAY_SIZE(groups) || group != function)
+	if (group >= d21x_soc_data(dev)->ngroups || group != function)
 		return -EINVAL;
-	g = &groups[group];
+	g = &d21x_soc_data(dev)->groups[group];
 	for (i = 0; i < 16; i++)
 		if (g->pins & BIT(i))
 			clrsetbits_le32(d21x_cfg(dev, g->first + i), PIN_MUX, g->mux);
@@ -190,7 +232,7 @@ static int d21x_gpio_request(struct udevice *dev, unsigned int pin, const char *
 {
 	void __iomem *cfg;
 
-	if (pin >= D21X_NPINS)
+	if (pin >= d21x_pin_count(dev->parent))
 		return -EINVAL;
 	cfg = d21x_cfg(dev->parent, pin);
 	/* Keep the console and boot medium connected. */
@@ -211,7 +253,7 @@ static int d21x_gpio_function(struct udevice *dev, unsigned int pin)
 
 static int d21x_gpio_get(struct udevice *dev, unsigned int pin)
 {
-	const struct d21x_bank *bank = d21x_bank(pin);
+	const struct d21x_bank *bank = d21x_bank(dev->parent, pin);
 	struct d21x_pinctrl *priv = dev_get_priv(dev->parent);
 	u32 reg = d21x_gpio_function(dev, pin) == GPIOF_OUTPUT ? GPIO_OUT : GPIO_IN;
 
@@ -220,7 +262,7 @@ static int d21x_gpio_get(struct udevice *dev, unsigned int pin)
 
 static int d21x_gpio_flags(struct udevice *dev, unsigned int pin, ulong flags)
 {
-	const struct d21x_bank *bank = d21x_bank(pin);
+	const struct d21x_bank *bank = d21x_bank(dev->parent, pin);
 	struct d21x_pinctrl *priv = dev_get_priv(dev->parent);
 	void __iomem *cfg = d21x_cfg(dev->parent, pin);
 	u32 mask = 0, value = 0;
@@ -260,7 +302,7 @@ static int d21x_gpio_probe(struct udevice *dev)
 	struct gpio_dev_priv *uc = dev_get_uclass_priv(dev);
 
 	uc->bank_name = "gpio";
-	uc->gpio_count = D21X_NPINS;
+	uc->gpio_count = d21x_pin_count(dev->parent);
 	return 0;
 }
 
@@ -311,7 +353,8 @@ static int d21x_remove(struct udevice *dev)
 }
 
 static const struct udevice_id d21x_ids[] = {
-	{ .compatible = "artinchip,d213-pinctrl" },
+	{ .compatible = "artinchip,d213-pinctrl", .data = (ulong)&d213_soc },
+	{ .compatible = "artinchip,d33x-pinctrl", .data = (ulong)&d33x_soc },
 	{ }
 };
 
