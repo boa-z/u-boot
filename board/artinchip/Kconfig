@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-2.0+
+
+config ARCH_ARTINCHIP
+	bool
+
+config ARCH_ARTINCHIP_D21X
+	bool
+	select ARCH_ARTINCHIP
+
+config SOC_ARTINCHIP_D213
+	bool
+	select ARCH_ARTINCHIP_D21X
