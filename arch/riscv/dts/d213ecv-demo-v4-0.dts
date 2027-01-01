@@ -25,21 +25,6 @@
 		reg = <0 0x40000000 0 0x8000000>;
 	};
 
-	reserved-memory {
-		#address-cells = <2>;
-		#size-cells = <2>;
-		ranges;
-		/* Support either resident firmware layout. */
-		firmware@40000000 {
-			reg = <0 0x40000000 0 0x200000>;
-			no-map;
-		};
-		firmware@47fe0000 {
-			reg = <0 0x47fe0000 0 0x20000>;
-			no-map;
-		};
-	};
-
 	cpus {
 		#address-cells = <1>;
 		#size-cells = <0>;
