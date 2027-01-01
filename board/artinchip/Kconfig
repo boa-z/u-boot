@@ -10,3 +10,16 @@ config ARCH_ARTINCHIP_D21X
 config SOC_ARTINCHIP_D213
 	bool
 	select ARCH_ARTINCHIP_D21X
+
+config ARCH_ARTINCHIP_D33X
+	bool
+	select ARCH_ARTINCHIP
+
+if ARCH_ARTINCHIP
+
+config SYS_VENDOR
+	default "artinchip"
+
+source "board/artinchip/d33x-bga-demo-mb-v1-0/Kconfig"
+
+endif

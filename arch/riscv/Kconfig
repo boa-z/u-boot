@@ -17,6 +17,14 @@ config TARGET_ANDES_VOYAGER
 config TARGET_BEAGLEBOARD_BEAGLEVFIRE
 	bool "Support BeagleBoard BeagleV-Fire Board (based on Microchip MPFS)"
 
+config TARGET_D33X_BGA_DEMO_MB_V1_0
+	bool "Support ArtInChip D33x-BGA-DEMO-MB-V1-0"
+	select ARCH_ARTINCHIP_D33X
+	help
+	  Run U-Boot in supervisor mode after OpenSBI with initialized DRAM
+	  and a firmware-provided device tree on the D33x-BGA-DEMO-MB-V1-0
+	  board. Enable SD and QSPI NAND reads.
+
 config TARGET_K230_CANMV
 	bool "Support K230 CanMV Board"
 

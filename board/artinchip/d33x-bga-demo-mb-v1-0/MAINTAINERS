@@ -1,0 +1,8 @@
+ARTINCHIP D33X-BGA-DEMO-MB-V1-0 BOARD
+M:	boa-z <boa-z@outlook.com>
+S:	Maintained
+F:	board/artinchip/d33x-bga-demo-mb-v1-0/
+F:	configs/d33x_bga_demo_mb_v1_0_defconfig
+F:	drivers/clk/clk-d33x.c
+F:	include/configs/d33x-bga-demo-mb-v1-0.h
+F:	include/dt-bindings/clock/artinchip,d33x-cmu.h

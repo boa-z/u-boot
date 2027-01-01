@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: GPL-2.0+
+if TARGET_D33X_BGA_DEMO_MB_V1_0
+
+config SYS_BOARD
+	default "d33x-bga-demo-mb-v1-0"
+
+config SYS_CPU
+	default "generic"
+
+config SYS_CONFIG_NAME
+	default "d33x-bga-demo-mb-v1-0"
+
+config TEXT_BASE
+	default 0x40200000
+
+config BOARD_SPECIFIC_OPTIONS
+	def_bool y
+	select GENERIC_RISCV
+	select OF_HAS_PRIOR_STAGE
+	imply SYS_NS16550
+	imply CMD_SBI
+
+endif
