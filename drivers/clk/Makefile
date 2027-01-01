@@ -64,3 +64,4 @@ obj-$(CONFIG_SANDBOX_CLK_CCF) += clk_sandbox_ccf.o
 obj-$(CONFIG_SANDBOX) += clk_sandbox.o
 obj-$(CONFIG_SANDBOX) += clk_sandbox_test.o
 obj-$(CONFIG_ARCH_ARTINCHIP_D21X) += clk-d21x.o
+obj-$(CONFIG_ARCH_ARTINCHIP_D33X) += clk-d33x.o
