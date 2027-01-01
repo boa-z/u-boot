@@ -19,6 +19,19 @@ Omit the fragment step when building without the DDR TPL. Binman packs
 OpenSBI, U-Boot proper and the control device tree into ``u-boot.itb``.
 The SPL and optional TPL are separate binaries in ``spl/`` and ``tpl/``.
 
+Booting Linux
+-------------
+
+Standard Boot scans MMC and USB in order. Place the Linux FIT on the
+boot partition as ``/linux.itb`` and create ``/extlinux/extlinux.conf``::
+
+    default linux
+    label linux
+        linux /linux.itb
+
+The FIT default configuration selects the kernel and device tree. If the
+scan returns, U-Boot tries the Linux FIT preloaded by SPL at 0x41200000.
+
 Port organization
 -----------------
 
