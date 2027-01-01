@@ -33,6 +33,10 @@ SECTIONS
 	} > .spl_mem
 	. = ALIGN(4);
 
+	.got : {
+		*(.got.plt) *(.got)
+	} > .spl_mem
+
 	__u_boot_list : {
 		KEEP(*(SORT(__u_boot_list*)));
 	} > .spl_mem
