@@ -225,6 +225,15 @@ config PINCTRL_AT91PIO4
 	  This option is to enable the AT91 pinctrl driver for AT91 PIO4
 	  controller which is available on SAMA5D2 SoC.
 
+config PINCTRL_D21X
+	bool "ArtInChip D21x pin controller"
+	depends on ARCH_ARTINCHIP_D21X && PINMUX && CLK && DM_RESET
+	select PINCONF
+	help
+	  Enable D213 mux groups and individual pad bias and impedance
+	  settings in U-Boot proper. With DM_GPIO enabled, provide GPIOs
+	  using the same linear numbering as the D21x device tree binding.
+
 config PINCTRL_INTEL
 	bool "Standard Intel pin-control and pin-mux driver"
 	depends on X86
