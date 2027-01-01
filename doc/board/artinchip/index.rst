@@ -68,4 +68,3 @@ defaults, UBI volume policy, or SPI-NAND geometry solely to match a factory
 tool.  Keep performance counters, fixed image offsets, ``image.info`` parsing,
 and ``aiburn`` compatibility in the vendor branch.  A hardware workaround
 belongs in a driver or DT binding with a documented compatible string.
-
