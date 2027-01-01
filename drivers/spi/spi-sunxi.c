@@ -418,8 +418,9 @@ static int sun4i_spi_xfer(struct udevice *dev, unsigned int bitlen,
 	if (flags & SPI_XFER_BEGIN)
 		sun4i_spi_set_cs(bus, slave_plat->cs[0], true);
 
-	/* Clear latched FIFO errors before every exchange. */
-	writel(~0U, SPI_REG(priv, SUN6I_INT_STA_REG));
+	/* The combined-clock variant latches FIFO errors across exchanges. */
+	if (priv->variant->combined_clock)
+		writel(~0U, priv->base + SUN6I_INT_STA_REG);
 	/* Reset FIFOs */
 	rst = SPI_BIT(priv, SPI_FCR_RF_RST) | SPI_BIT(priv, SPI_FCR_TF_RST);
 	setbits_le32(SPI_REG(priv, SPI_FCR), rst);
@@ -581,7 +582,7 @@ static int d21x_spi_read(struct sun4i_spi_priv *priv,
 	 * transfer.  Reset both FIFOs before starting the data phase so a short
 	 * OOB read (UBI uses 64 bytes) cannot consume stale RX words left by the
 	 * header transaction. */
-	writel(~0U, SPI_REG(priv, SUN6I_INT_STA_REG));
+	writel(~0U, priv->base + SUN6I_INT_STA_REG);
 	rst = SPI_BIT(priv, SPI_FCR_RF_RST) | SPI_BIT(priv, SPI_FCR_TF_RST);
 	setbits_le32(SPI_REG(priv, SPI_FCR), rst);
 	ret = readl_poll_timeout(SPI_REG(priv, SPI_FCR), fcr, !(fcr & rst), 20);
