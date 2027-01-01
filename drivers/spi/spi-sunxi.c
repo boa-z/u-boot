@@ -881,6 +881,10 @@ static const struct sun4i_spi_variant d21x_spi_variant = {
 
 static const struct udevice_id d21x_spi_ids[] = {
 	{
+		.compatible = "artinchip,d33x-spi",
+		.data = (ulong)&d21x_spi_variant,
+	},
+	{
 		.compatible = "artinchip,d213-spi",
 		.data = (ulong)&d21x_spi_variant,
 	},

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * ArtInChip D21x SD host, read-only PIO.
+ * ArtInChip D21x and D33x SD host, read-only PIO.
  * Register layout and clock sequencing follow Linux artinchip-d21x-sdmc.c
  * and ArtInChip Luban's U-Boot artinchip_mmc driver.
  */
@@ -309,7 +309,10 @@ static int d21x_probe(struct udevice *dev)
 	sd->rst = devm_reset_control_get_by_index(dev, 0);
 	if (IS_ERR(sd->rst))
 		return PTR_ERR(sd->rst);
-	sd->rate = clk_get_rate(sd->clk);
+	if (dev_get_driver_data(dev))
+		sd->rate = clk_set_rate(sd->clk, dev_get_driver_data(dev));
+	else
+		sd->rate = clk_get_rate(sd->clk);
 	if (IS_ERR_VALUE(sd->rate))
 		return (long)sd->rate;
 	if (!sd->rate)
@@ -352,6 +355,7 @@ static const struct dm_mmc_ops d21x_sdmc_ops = {
 
 static const struct udevice_id d21x_sdmc_ids[] = {
 	{ .compatible = "artinchip,d213-sdmc" },
+	{ .compatible = "artinchip,d33x-sdmc", .data = 50000000 },
 	{ }
 };
 
