@@ -3,6 +3,25 @@
 ArtInChip boards
 ================
 
+Building D213ECV
+----------------
+
+Build OpenSBI for the generic RV64 platform and point ``OPENSBI`` at its
+dynamic firmware. With a RISC-V toolchain in your path, run::
+
+    export CROSS_COMPILE=riscv64-linux-gnu-
+    export OPENSBI=/path/to/opensbi/build/platform/generic/firmware/fw_dynamic.bin
+    make d213ecv_defconfig
+    make d213ecv_tpl.config
+    make -j4
+
+Omit the fragment step when building without the DDR TPL. Binman packs
+OpenSBI, U-Boot proper and the control device tree into ``u-boot.itb``.
+The SPL and optional TPL are separate binaries in ``spl/`` and ``tpl/``.
+
+Port organization
+-----------------
+
 The ArtInChip ports are maintained in three layers.  The layers are kept
 separate so that a new SoC can reuse the common drivers without inheriting the
 board recovery protocol.

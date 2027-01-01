@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+#include "binman.dtsi"
+
 / {
 	cpus {
 		bootph-pre-ram;
@@ -25,3 +27,44 @@
 &uart0 { bootph-pre-ram; };
 &osc { bootph-pre-ram; };
 &cmu { bootph-pre-ram; };
+
+&{/binman/itb/fit/images} {
+	opensbi {
+		hash-1 {
+			algo = "sha256";
+		};
+	};
+
+	uboot {
+		entry = /bits/ 64 <CONFIG_TEXT_BASE>;
+
+		hash-1 {
+			algo = "sha256";
+		};
+	};
+
+#if defined(CONFIG_OF_BOARD) && !defined(CONFIG_MULTI_DTB_FIT)
+	/* SPL must supply the control DTB to OpenSBI and U-Boot proper. */
+	fdt-1 {
+		description = "D213ECV control device tree";
+		type = "flat_dt";
+		arch = "riscv";
+		compression = "none";
+		load = /bits/ 64 <0x44000000>;
+
+		u-boot-dtb {
+		};
+
+		hash-1 {
+			algo = "sha256";
+		};
+	};
+#endif
+};
+
+#if defined(CONFIG_OF_BOARD) && !defined(CONFIG_MULTI_DTB_FIT)
+&{/binman/itb/fit/configurations/conf-1} {
+	description = "D213ECV OpenSBI and U-Boot";
+	fdt = "fdt-1";
+};
+#endif
