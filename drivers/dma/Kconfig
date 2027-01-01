@@ -19,6 +19,14 @@ config DMA_CHANNELS
 	  Enable channels support for DMA. Some DMA controllers have multiple
 	  channels which can either transfer data to/from different devices.
 
+config D21X_DMA
+	bool "ArtInChip D21x polled SPI receive DMA in SPL"
+	depends on ARCH_ARTINCHIP_D21X && SPL_RISCV_MMODE && SPL_DMA && DMA_CHANNELS
+	depends on SPL_CLK && SPL_DM_RESET
+	help
+	  Use one channel for synchronous 32-bit SPI FIFO reads into DRAM.
+	  Clients supply the receive FIFO address as dma_receive metadata.
+
 config SANDBOX_DMA
 	bool "Enable the sandbox DMA test driver"
 	depends on DMA && DMA_CHANNELS && SANDBOX
