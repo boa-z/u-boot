@@ -3,7 +3,9 @@
 # (C) Copyright 2000-2007
 # Wolfgang Denk, DENX Software Engineering, wd@denx.de.
 
-mtd-$(CONFIG_MTD) += mtdcore.o mtd_uboot.o
+ifeq ($(CONFIG_TPL_BUILD),)
+mtd-$(CONFIG_MTD) += mtdcore.o
+mtd-$(CONFIG_ENV_SUPPORT) += mtd_uboot.o
 mtd-$(CONFIG_DM_MTD) += mtd-uclass.o
 mtd-$(CONFIG_MTD_PARTITIONS) += mtdpart.o
 mtd-$(CONFIG_MTD_CONCAT) += mtdconcat.o
@@ -14,6 +16,7 @@ mtd-$(CONFIG_FLASH_CFI_LEGACY) += jedec_flash.o
 mtd-$(CONFIG_STM32_FLASH) += stm32_flash.o
 mtd-$(CONFIG_RENESAS_RPC_HF) += renesas_rpc_hf.o
 mtd-$(CONFIG_HBMC_AM654) += hbmc-am654.o
+endif
 
 # U-Boot build
 ifeq ($(CONFIG_XPL_BUILD)$(CONFIG_TPL_BUILD),)
