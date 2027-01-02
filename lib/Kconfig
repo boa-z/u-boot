@@ -849,6 +849,13 @@ config SPL_MD5
 	  security applications, but it can be useful for providing a quick
 	  checksum of a block of data.
 
+config TPL_MD5
+	bool "Support MD5 algorithm in TPL"
+	depends on TPL
+	help
+	  Enable MD5 checksums in TPL for boot image formats that require
+	  them. MD5 is unsuitable for authenticating images.
+
 config CRC8
 	def_bool y
 	help
