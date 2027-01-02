@@ -16,6 +16,7 @@ config TEXT_BASE
 config BOARD_SPECIFIC_OPTIONS
 	def_bool y
 	select GENERIC_RISCV
+	select SUPPORT_SPL
 	select OF_HAS_PRIOR_STAGE
 	imply SYS_NS16550
 	imply CMD_SBI
