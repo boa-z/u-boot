@@ -6,3 +6,11 @@ menuconfig MTD_SPI_NAND
 	select SPI_MEM
 	help
 	  This is the framework for the SPI NAND device drivers.
+
+config SPL_MTD_SPI_NAND
+	bool "SPI NAND device support in SPL"
+	depends on MTD_SPI_NAND && SPL_MTD && SPL_SPI && SPL_DM_SPI
+	help
+	  Build the SPI NAND drivers and the shared NAND core for SPL.
+	  This allows SPL to access SPI NAND through MTD without enabling
+	  the raw NAND loader.
