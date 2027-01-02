@@ -124,7 +124,7 @@ static void mtd_probe_uclass_spi_nor_devs(void)
 static void mtd_probe_uclass_spi_nor_devs(void) { }
 #endif
 
-#if defined(CONFIG_MTD_PARTITIONS)
+#if defined(CONFIG_MTD_PARTITIONS) && CONFIG_IS_ENABLED(ENV_SUPPORT)
 
 #define MTDPARTS_MAXLEN         512
 
